@@ -541,9 +541,9 @@ button:focus-visible {
 
 .cat-list button {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
   min-height: 52px;
   padding: 10px 12px;
@@ -553,6 +553,30 @@ button:focus-visible {
   text-align: left;
   color: var(--text);
   background: var(--kbd);
+}
+
+.cat-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.cat-state {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.cat-state[data-placed] {
+  color: #b9f0c7;
+  border-color: rgba(120, 220, 150, 0.45);
+  background: rgba(70, 170, 100, 0.18);
 }
 
 .cat-list small {
