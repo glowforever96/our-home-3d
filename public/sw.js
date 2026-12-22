@@ -1,4 +1,4 @@
-// 아워홈 시뮬레이터 서비스워커: 한 번 열어본 뒤에는 오프라인에서도 열리도록 캐시한다.
+// 아워홈 3D 시뮬레이터 서비스워커: 한 번 열어본 뒤에는 오프라인에서도 열리도록 캐시한다.
 const CACHE = 'our-home-v1'
 
 self.addEventListener('install', () => self.skipWaiting())

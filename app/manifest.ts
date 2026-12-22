@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: '아워홈 시뮬레이터',
-    short_name: '아워홈',
+    name: '아워홈 3D 시뮬레이터',
+    short_name: '아워홈 3D',
     description: '우리집을 3D로 걸어다니며 가구 배치를 미리 보는 앱',
     start_url: '/',
     display: 'standalone',
