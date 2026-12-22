@@ -173,7 +173,26 @@ function Lights({ quality }: { quality: Quality }) {
   )
 }
 
-export function HouseScene({ model, mode, quality }: { model: HouseModel; mode: ViewMode; quality: Quality }) {
+/** 첫 화면이 실제로 그려진 뒤(셰이더 컴파일까지 끝난 다음 프레임) 한 번 알린다 */
+function Ready({ onReady }: { onReady: () => void }) {
+  const frames = useRef(0)
+  useFrame(() => {
+    if (++frames.current === 2) onReady()
+  })
+  return null
+}
+
+export function HouseScene({
+  model,
+  mode,
+  quality,
+  onReady,
+}: {
+  model: HouseModel
+  mode: ViewMode
+  quality: Quality
+  onReady?: () => void
+}) {
   return (
     <Canvas
       camera={{ fov: 72, near: 0.05, far: 2000, position: [6.05, 1.55, 8.45] }}
@@ -195,6 +214,7 @@ export function HouseScene({ model, mode, quality }: { model: HouseModel; mode: 
       <CeilingFan />
       <FurnitureLayer mode={mode} wallRects={model.wallRects} />
       <Player mode={mode} blockers={model.blockers} />
+      {onReady && <Ready onReady={onReady} />}
     </Canvas>
   )
 }

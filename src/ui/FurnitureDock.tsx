@@ -7,10 +7,11 @@ import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
 
 const STEP = Math.PI / 12 // 15°
+const SYNC = { loading: '불러오는 중…', saving: '저장 중…', saved: '저장됨', error: '저장 실패 · 이 기기에만 있음' } as const
 
 /** 아래쪽 가운데: 시점 전환, 가구 추가, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
-  const { items, selected, note } = useFurniture()
+  const { items, selected, note, sync } = useFurniture()
   const [open, setOpen] = useState(false)
 
   // "자리 없음" 안내는 잠깐만
@@ -93,6 +94,9 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           </button>
           {!touch && <Kbd>V</Kbd>}
         </div>
+        <span className="chip sync" data-sync={sync} role="status">
+          {SYNC[sync]}
+        </span>
         <button className="chip dock-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? '닫기' : '가구 추가'}
           {!touch && <Kbd>F</Kbd>}

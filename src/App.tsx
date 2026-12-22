@@ -12,7 +12,7 @@ import { Joystick } from './ui/Joystick'
 import { MiniMap } from './ui/MiniMap'
 import { PlacePin } from './ui/PlacePin'
 
-export default function App() {
+export default function App({ onReady }: { onReady?: () => void }) {
   const model = useMemo(() => {
     const m = buildHouse()
     setBlockers(m.blockers, m.wallRects)
@@ -59,7 +59,7 @@ export default function App() {
 
   return (
     <main className="app" data-map={mapOpen || undefined}>
-      <HouseScene model={model} mode={mode} quality="high" />
+      <HouseScene model={model} mode={mode} quality="high" onReady={onReady} />
 
       <div key={mode === 'walk' ? roomName : mode} className="chip title">
         {mode === 'walk' ? roomName : '조감도'}

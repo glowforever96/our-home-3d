@@ -76,13 +76,178 @@ button:focus-visible {
   background: var(--text);
 }
 
-.loading {
+/* ── 첫 진입 로딩 화면. 움직임은 transform·opacity 만 쓴다(메인 스레드가 바빠도 멈추지 않게) */
+.splash {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: var(--bg);
   color: var(--muted);
+  transition: opacity 0.3s 0.25s;
+}
+
+.splash[data-done] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash p {
+  margin: 0;
+}
+
+.splash-art {
+  width: min(324px, 86vw);
+  height: auto;
+}
+
+/* 한 칸씩 번갈아 콩콩 */
+.splash-art .hop {
+  animation: splash-hop 0.8s steps(1) infinite;
+}
+
+.splash-art .hop.late {
+  animation-delay: -0.4s;
+}
+
+/* 아기는 더 빨리 콩콩 */
+.splash-art .hop.baby {
+  animation-duration: 0.5s;
+  animation-delay: -0.2s;
+}
+
+.splash-art .heart {
+  animation: splash-heart 1.6s steps(1) infinite;
+}
+
+.splash-art .lit {
+  animation: splash-blink 2.4s steps(1) infinite;
+}
+
+.splash-art .puff {
+  fill: #d4d4d8;
+  animation: splash-puff 1.8s steps(4, jump-none) infinite;
+}
+
+.splash-art .puff.late {
+  animation-delay: -0.9s;
+}
+
+.splash-bar {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  overflow: hidden;
+  border: 2px solid var(--text);
+}
+
+.splash-bar i {
+  width: 10px;
+  height: 12px;
+  background: var(--accent);
+}
+
+/* 블록을 덮고 있다가 한 칸(13px)씩 오른쪽으로 물러난다. 실제 준비가 끝나기 전에는 열 칸까지만 */
+.splash-bar b {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  transform: translateX(13px);
+  animation: splash-fill 8s step-end forwards;
+}
+
+.splash[data-done] .splash-bar b {
+  animation: none;
+  transform: translateX(100%);
+}
+
+/* 처음엔 빠르게, 갈수록 천천히(보통 2~3초면 끝난다). 한 칸 = 13px */
+@keyframes splash-fill {
+  0% {
+    transform: translateX(13px);
+  }
+  3% {
+    transform: translateX(26px);
+  }
+  6% {
+    transform: translateX(39px);
+  }
+  10% {
+    transform: translateX(52px);
+  }
+  14% {
+    transform: translateX(65px);
+  }
+  19% {
+    transform: translateX(78px);
+  }
+  28% {
+    transform: translateX(91px);
+  }
+  42% {
+    transform: translateX(104px);
+  }
+  62% {
+    transform: translateX(117px);
+  }
+  100% {
+    transform: translateX(130px);
+  }
+}
+
+@keyframes splash-hop {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes splash-heart {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes splash-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  45%,
+  55% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes splash-puff {
+  from {
+    transform: translateY(1px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-art * {
+    animation: none;
+  }
 }
 
 .app {
@@ -285,6 +450,19 @@ button:focus-visible {
 
 .seg .kbd {
   margin-left: 4px;
+}
+
+.sync {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.sync[data-sync='error'] {
+  color: #ffb4a6;
 }
 
 .dock-btn {

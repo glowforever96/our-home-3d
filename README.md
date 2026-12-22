@@ -13,7 +13,8 @@
 - [x] 가구 배치 프로토타입 (임시 모델을 끌어서 옮기기·돌리기, 벽·가구 충돌, 조감도)
 - [ ] 가구 치수 직접 입력
 - [ ] 상품 링크 분석으로 가구 치수 가져오기
-- [ ] 배치 저장과 공유
+- [x] 배치 서버 저장 (다른 기기에서도 같은 배치, 동시 수정 감지)
+- [ ] 가족 공용 비밀번호 (지금은 주소를 아는 누구나 저장할 수 있음)
 
 ## 실행
 
@@ -21,8 +22,12 @@ Node.js 22 이상이 필요합니다.
 
 ```bash
 npm install
+vercel env pull .env.local   # DB 연결 정보 (Vercel 프로젝트에 연결된 Neon Postgres)
 npm run dev
 ```
+
+DB 연결 정보가 없어도 앱은 뜹니다. 그때는 배치가 브라우저에만 저장됩니다.
+로컬 개발과 프리뷰 배포는 실제 배치와 다른 행(`dev`)에 저장합니다.
 
 브라우저에서 `http://localhost:3000`을 엽니다.
 
@@ -32,6 +37,8 @@ npm run dev
 | `npm run build` | 프로덕션 빌드 |
 | `npm run start` | 빌드 결과 실행 |
 | `npm run typecheck` | 타입 검사 |
+| `npm run db:generate` | `src/db/schema.ts` 변경을 마이그레이션 SQL로 만들기 (`drizzle/`) |
+| `npm run db:migrate` | 마이그레이션을 DB에 적용 |
 
 ## 조작
 
@@ -68,8 +75,10 @@ src/
     textures.ts     벽지·마루·타일 텍스처 (코드로 생성)
   furniture/        가구 배치
     catalog.ts      가구 목록과 임시 모델 (상자 조립)
-    store.ts        놓인 가구 상태, 옮기기·돌리기, 저장(localStorage)
+    store.ts        놓인 가구 상태, 옮기기·돌리기, 저장(서버 + 브라우저 예비)
     collide.ts      회전 사각형 충돌, 벽 따라 미끄러지기
+  db/               Drizzle 스키마와 DB 연결 (Neon Postgres)
+  server/           서버 액션 (배치 불러오기·저장)
   scene/            three.js 장면
     HouseScene.tsx  카메라, 조명, 그림자
     Player.tsx      이동과 충돌
@@ -86,6 +95,7 @@ public/             아이콘, 서비스워커
 
 - Next.js 16 (App Router), React 19, TypeScript
 - three.js, @react-three/fiber
+- Neon Postgres, Drizzle ORM (서버 액션으로 읽고 씀)
 - 텍스처와 모델은 모두 코드로 생성합니다. 외부 3D 모델이나 이미지 파일을 쓰지 않습니다.
 
 ## 자료 출처

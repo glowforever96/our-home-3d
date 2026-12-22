@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Rect } from '../house/build'
 import { roomAt } from '../house/plan'
 import { live, type ViewMode } from '../scene/store'
+import { loadLayout, saveLayout } from '../server/layout'
 import { KIND } from './catalog'
 import { nearestFree, overlap, rectToBox, sightClip, slide, type Box2 } from './collide'
 
@@ -20,25 +21,33 @@ interface State {
   selected: string | null
   /** 잠깐 띄우는 안내 */
   note: string | null
+  /** 서버 저장 상태 */
+  sync: Sync
 }
+
+export type Sync = 'loading' | 'saved' | 'saving' | 'error'
 
 type Pose = Pick<Placed, 'x' | 'z' | 'rot'>
 
 const KEY = 'our-home-3d:furniture'
 
+/** 저장소(브라우저·서버)에서 읽은 값 중 쓸 수 있는 것만. 모르는 가구 종류는 버린다 */
+function valid(raw: unknown): Placed[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(
+    (p): p is Placed => !!p && typeof p.id === 'string' && !!KIND[p.kind] && [p.x, p.z, p.rot].every((n) => Number.isFinite(n)),
+  )
+}
+
 function load(): Placed[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    if (!Array.isArray(raw)) return []
-    return raw.filter(
-      (p): p is Placed => !!p && typeof p.id === 'string' && !!KIND[p.kind] && [p.x, p.z, p.rot].every((n) => Number.isFinite(n)),
-    )
+    return valid(JSON.parse(localStorage.getItem(KEY) ?? '[]'))
   } catch {
     return []
   }
 }
 
-let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null }
+let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null, sync: 'loading' }
 /** 고르기 직전의 자세 — 취소하거나 놓을 자리가 없을 때 되돌아갈 곳 */
 let back: Pose | null = null
 const subs = new Set<() => void>()
@@ -48,6 +57,8 @@ function set(next: State) {
   const moved = next.items !== state.items
   state = next
   for (const f of subs) f()
+  // 서버에는 배치가 확정된 상태만 올린다(고르고 있는 동안은 벽과 겹쳐 있을 수 있다)
+  if (loaded && !state.selected && state.items !== pushed) push()
   if (!moved) return
   // 끄는 동안 매번 쓰지 않도록 잠깐 모았다가 저장
   clearTimeout(saveTimer)
@@ -78,6 +89,73 @@ const get = () => state
 export function useFurniture() {
   return useSyncExternalStore(subscribe, get, get)
 }
+
+// ── 서버 저장 (다른 기기에서도 같은 배치가 보이도록). 브라우저 저장소는 서버가 안 될 때의 예비
+
+/** 서버에서 처음 불러오기를 마쳤는지 */
+let loaded = false
+/** 서버가 알고 있는 판 번호와 그때의 배치 */
+let rev = 0
+let pushed: Placed[] = state.items
+let pushing = false
+let retry: ReturnType<typeof setTimeout> | undefined
+
+const mark = (sync: Sync) => {
+  if (sync !== state.sync) set({ ...state, sync })
+}
+
+/** 서버의 배치로 바꾼다 */
+function adopt(items: Placed[], r: number) {
+  rev = r
+  pushed = items
+  back = null
+  set({ ...state, items, selected: null })
+}
+
+async function push() {
+  if (pushing) return
+  pushing = true
+  clearTimeout(retry)
+  mark('saving')
+  const sent = state.items
+  try {
+    const res = await saveLayout(sent, rev)
+    if (res.ok) {
+      rev = res.rev
+      pushed = sent
+    } else {
+      // 그 사이 다른 기기가 저장했다 → 덮어쓰지 않고 그쪽 배치를 받는다
+      adopt(valid(res.items), res.rev)
+      set({ ...state, note: '다른 기기에서 바꾼 배치를 불러왔어요' })
+    }
+    pushing = false
+    // 보내는 동안 또 바뀌었으면 이어서 보낸다
+    if (!state.selected && state.items !== pushed) void push()
+    else mark('saved')
+  } catch {
+    pushing = false
+    mark('error')
+    retry = setTimeout(() => {
+      if (!state.selected && state.items !== pushed) void push()
+    }, 5000)
+  }
+}
+
+async function pull() {
+  try {
+    const res = await loadLayout()
+    loaded = true
+    if (res.rev > 0) adopt(valid(res.items), res.rev)
+    // 서버가 비어 있으면 이 기기에 있던 배치를 올린다
+    else if (state.items.length && !state.selected) pushed = []
+    if (!state.selected && state.items !== pushed) void push()
+    else mark('saved')
+  } catch {
+    mark('error')
+  }
+}
+
+if (typeof window !== 'undefined') void pull()
 
 // ── 충돌
 
