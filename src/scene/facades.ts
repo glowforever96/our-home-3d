@@ -1,0 +1,504 @@
+import * as THREE from 'three'
+
+/**
+ * 아파트 입면 — 2026-02 네이버 거리뷰(우리 단지)를 보고 요소별로 그린 텍스처와 세대별 변화 셰이더.
+ *
+ * 입면 모듈 = 한 세대 폭(UNIT_M) × 한 층. 짝수/홀수 모듈은 좌우 대칭(계단식 두 세대가 코어를 사이에 두고 마주 봄)이라
+ * 셰이더가 홀수 칸을 뒤집어 읽는다. 아틀라스 한 장에 구조가 같은 변형 두 가지(실외기·새시·확장 차이)를 나란히 두고
+ * 세대 칸마다 해시로 고른다. 알파 = 유리 마스크(커튼·밝기·하늘 반사를 유리에만 준다).
+ *
+ * 남측(발코니면): 반쪽 백색 줄눈 띠 | 흰 벽기둥 | 발코니(새시 + 흰 난간) | 카키 벽기둥(돌출, 침실 창) | 발코니 | 회색 벽(작은 창)
+ * 북측(복도·계단면): 흰 띠 | 회색 벽(침실·욕실 창) | 흰 벽기둥 | 다용도실 창(난간) | 카키 벽 | 반쪽 계단실 코어(진회색 루버)
+ * 측벽: 회백색 바탕에 비늘 모양 곡선 줄(3개 층에 한 줄)
+ */
+
+export const UNIT_M = 11
+/** 텍스처 안 x 위치(0~1) — 지오메트리 돌출부와 맞춘다 */
+export const SOUTH_PIER: readonly [number, number] = [186 / 512, 290 / 512]
+export const NORTH_CORE: readonly [number, number] = [440 / 512, 1]
+export const PIER_DEPTH_M = 0.9
+export const CORE_DEPTH_M = 0.6
+
+const W = 512
+const HH = 128
+
+type Ctx = CanvasRenderingContext2D
+
+function hash(n: number) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453
+  return s - Math.floor(s)
+}
+
+/** 색 캔버스 + 유리 마스크 캔버스 → RGBA DataTexture(아래 행 = v 0) */
+export function atlas(w: number, h: number, draw: (c: Ctx, m: Ctx) => void, anisotropy: number) {
+  const mk = () => {
+    const cv = document.createElement('canvas')
+    cv.width = w
+    cv.height = h
+    return cv.getContext('2d', { willReadFrequently: true })!
+  }
+  const c = mk()
+  const m = mk()
+  m.fillStyle = '#000'
+  m.fillRect(0, 0, w, h)
+  draw(c, m)
+  const col = c.getImageData(0, 0, w, h).data
+  const msk = m.getImageData(0, 0, w, h).data
+  const data = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    const src = y * w * 4
+    const dst = (h - 1 - y) * w * 4
+    for (let x = 0; x < w * 4; x += 4) {
+      data[dst + x] = col[src + x]
+      data[dst + x + 1] = col[src + x + 1]
+      data[dst + x + 2] = col[src + x + 2]
+      data[dst + x + 3] = msk[src + x]
+    }
+  }
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = anisotropy
+  t.needsUpdate = true
+  return t
+}
+
+const rect = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
+  c.fillStyle = col
+  c.fillRect(x, y, w, h)
+}
+
+/** 유리 한 판: 위는 하늘 반사로 밝고 아래로 청록이 짙어진다 */
+function glass(c: Ctx, m: Ctx, x: number, y: number, w: number, h: number, tone = 0, mask = 1) {
+  const g = c.createLinearGradient(0, y, 0, y + h)
+  const k = 1 + tone
+  g.addColorStop(0, `rgb(${120 * k},${165 * k},${168 * k})`)
+  g.addColorStop(0.25, `rgb(${62 * k},${112 * k},${118 * k})`)
+  g.addColorStop(1, `rgb(${30 * k},${58 * k},${64 * k})`)
+  c.fillStyle = g
+  c.fillRect(x, y, w, h)
+  const v = Math.round(255 * mask)
+  m.fillStyle = `rgb(${v},${v},${v})`
+  m.fillRect(x, y, w, h)
+}
+
+/** 알루미늄 새시: 바깥 틀 + 세로 문짝 */
+function sash(c: Ctx, m: Ctx, x: number, y: number, w: number, h: number, panes: number, tone = 0) {
+  glass(c, m, x, y, w, h, tone)
+  c.fillStyle = '#e2e3e1'
+  m.fillStyle = '#000'
+  const f = 2.5
+  for (const [a, b, cw, ch] of [
+    [x, y, w, f],
+    [x, y + h - f, w, f],
+    [x, y, f, h],
+    [x + w - f, y, f, h],
+  ])
+    c.fillRect(a, b, cw, ch), m.fillRect(a, b, cw, ch)
+  for (let i = 1; i < panes; i++) {
+    const px = x + (w * i) / panes - 1.5
+    // 겹친 미서기 문짝 — 틀이 두 겹이라 굵다
+    c.fillRect(px, y, 3, h)
+    m.fillRect(px, y, 3, h)
+    rect(c, 'rgba(0,0,0,0.12)', px + 3, y + f, 1.5, h - 2 * f)
+  }
+  // 문짝마다 반사 세기가 조금씩 다르다(미서기 앞뒤 겹)
+  for (let i = 0; i < panes; i++) {
+    if (i % 2) rect(c, 'rgba(20,40,45,0.12)', x + (w * i) / panes + 2, y + f, w / panes - 3, h - 2 * f)
+  }
+}
+
+/** 흰 난간: 위 손잡이 + 가는 살 */
+function railing(c: Ctx, m: Ctx, x: number, y: number, w: number, h: number) {
+  c.fillStyle = '#ecedea'
+  m.fillStyle = '#000'
+  c.fillRect(x, y, w, 3)
+  m.fillRect(x, y, w, 3)
+  c.fillRect(x, y + h - 2, w, 2)
+  m.fillRect(x, y + h - 2, w, 2)
+  for (let px = x + 2; px < x + w - 1; px += 5.2) {
+    c.fillStyle = '#e4e5e2'
+    c.fillRect(px, y + 3, 1.3, h - 4)
+    m.fillRect(px, y + 3, 1.3, h - 4)
+    c.fillStyle = 'rgba(0,0,0,0.22)'
+    c.fillRect(px + 1.3, y + 3, 0.8, h - 4)
+  }
+}
+
+/** 실외기 + 거치대(난간 밖) */
+function acUnit(c: Ctx, x: number, y: number, s = 1) {
+  const w = 34 * s
+  const h = 27 * s
+  rect(c, 'rgba(0,0,0,0.22)', x + 2, y + 3, w, h)
+  rect(c, '#e9e9e5', x, y, w, h)
+  rect(c, '#cfd0cc', x, y + h - 3, w, 3)
+  c.fillStyle = '#8f9290'
+  c.beginPath()
+  c.arc(x + w * 0.4, y + h * 0.5, h * 0.33, 0, Math.PI * 2)
+  c.fill()
+  c.fillStyle = '#b7b9b6'
+  c.beginPath()
+  c.arc(x + w * 0.4, y + h * 0.5, h * 0.12, 0, Math.PI * 2)
+  c.fill()
+  // 거치대 앵글
+  rect(c, '#7c7f80', x - 1, y + h, w + 2, 2)
+  rect(c, '#7c7f80', x + 2, y + h, 2, 6)
+  rect(c, '#7c7f80', x + w - 4, y + h, 2, 6)
+}
+
+/** 도장 벽 + 결(롤러 자국·얼룩) */
+function paint(c: Ctx, col: string, x: number, y: number, w: number, h: number, seed: number) {
+  rect(c, col, x, y, w, h)
+  for (let i = 0; i < (w * h) / 40; i++) {
+    const a = hash(seed + i * 1.37)
+    const px = x + hash(seed + i * 2.11) * w
+    const py = y + hash(seed + i * 3.07) * h
+    c.fillStyle = a > 0.5 ? `rgba(255,255,255,${0.04 + 0.05 * a})` : `rgba(40,40,50,${0.03 + 0.05 * a})`
+    c.fillRect(px, py, 1 + 2 * a, 1)
+  }
+}
+
+/** 벽기둥 옆 오목한 모서리의 그늘(구운 AO) */
+function aoEdge(c: Ctx, x: number, y: number, h: number, dir: 1 | -1, width = 10, k = 0.22) {
+  const g = c.createLinearGradient(x, 0, x + dir * width, 0)
+  g.addColorStop(0, `rgba(30,32,45,${k})`)
+  g.addColorStop(1, 'rgba(30,32,45,0)')
+  c.fillStyle = g
+  c.fillRect(Math.min(x, x + dir * width), y, width, h)
+}
+
+/** 창대 아래 빗물 자국(옅은 세로 그늘) */
+function streak(c: Ctx, x: number, y: number, w: number, h: number, k = 0.1) {
+  const g = c.createLinearGradient(0, y, 0, y + h)
+  g.addColorStop(0, `rgba(60,60,66,${k})`)
+  g.addColorStop(1, 'rgba(60,60,66,0)')
+  c.fillStyle = g
+  c.fillRect(x, y, w, h)
+}
+
+const WALL = '#b8b7be' // 회색(약간 보랏빛) 도장 벽
+const KHAKI = '#a5a291' // 웜그레이·카키 벽기둥
+const WHITE = '#dfdfdc'
+const SLAB = '#adacb2'
+
+/** 남측 발코니 입면 모듈. ox = 아틀라스 안 x 시작, v = 변형 번호 */
+function southModule(c: Ctx, m: Ctx, ox: number, v: number) {
+  const X = (x: number) => ox + x
+  // ── 반쪽 백색 줄눈 띠(두 세대 사이)
+  paint(c, '#dddcd8', X(0), 0, 26, HH, 11 + v)
+  for (let x = 3; x < 26; x += 5) rect(c, 'rgba(90,90,95,0.22)', X(x), 0, 1, HH)
+  // ── 흰 벽기둥(세로 띠)들
+  for (const x of [26, 178, 290, 446]) {
+    paint(c, WHITE, X(x), 0, 8, HH, 20 + x)
+    rect(c, 'rgba(0,0,0,0.08)', X(x + 6), 0, 2, HH)
+  }
+  // ── 발코니 두 칸(오목): 위 보 그늘 + 새시 + 난간
+  const bays: [number, number, number][] = [
+    [34, 144, 4],
+    [298, 148, 4],
+  ]
+  for (const [bi, [x, w, panes]] of bays.entries()) {
+    // 슬래브 끝 + 위 보(그늘)
+    paint(c, SLAB, X(x), HH - 10, w, 10, 31 + bi)
+    rect(c, '#8f9096', X(x), 0, w, 7)
+    rect(c, 'rgba(0,0,0,0.25)', X(x), 7, w, 3)
+    const expanded = v === 1 && bi === 0 // 확장형: 난간 없이 통유리 + 중간 가로살
+    if (expanded) {
+      sash(c, m, X(x + 1), 9, w - 2, HH - 20, panes, -0.04)
+      rect(c, '#e2e3e1', X(x + 1), 72, w - 2, 3)
+      m.fillStyle = '#000'
+      m.fillRect(X(x + 1), 72, w - 2, 3)
+      railing(c, m, X(x), 92, w, 26)
+    } else {
+      sash(c, m, X(x + 1), 9, w - 2, 64, panes, bi * 0.04)
+      // 난간 뒤 아래 유리(실내가 비쳐 더 어둡다)
+      glass(c, m, X(x + 1), 73, w - 2, 45, -0.35, 0.6)
+      rect(c, 'rgba(0,0,0,0.18)', X(x + 1), 73, w - 2, 10)
+      railing(c, m, X(x), 74, w, 44)
+    }
+    aoEdge(c, X(x), 0, HH, 1, 8, 0.25)
+    aoEdge(c, X(x + w), 0, HH, -1, 8, 0.25)
+  }
+  // ── 카키 벽기둥(돌출) + 침실 창
+  paint(c, KHAKI, X(186), 0, 104, HH, 51 + v)
+  rect(c, 'rgba(255,255,240,0.10)', X(186), 0, 104, 4)
+  rect(c, 'rgba(0,0,0,0.10)', X(186), HH - 6, 104, 6)
+  const pw = v === 0 ? 64 : 76
+  const px = 186 + (104 - pw) / 2
+  rect(c, 'rgba(0,0,0,0.25)', X(px - 1), 31, pw + 2, 54)
+  sash(c, m, X(px), 32, pw, 50, v === 0 ? 2 : 3, 0.02)
+  rect(c, '#dcdcd6', X(px - 3), 83, pw + 6, 4) // 창대
+  streak(c, X(px + 4), 87, pw - 8, 36, 0.09)
+  // ── 회색 벽 + 작은 창(세대 경계 쪽)
+  paint(c, WALL, X(454), 0, 58, HH, 61 + v)
+  rect(c, 'rgba(0,0,0,0.25)', X(465), 29, 40, 50)
+  sash(c, m, X(466), 30, 38, 48, 2, -0.02)
+  rect(c, '#dcdcd8', X(463), 78, 44, 3)
+  streak(c, X(468), 81, 34, 40, 0.1)
+  // 층마다 가로 줄눈(회색 벽)
+  rect(c, 'rgba(70,70,80,0.18)', X(454), HH - 2, 58, 2)
+  // ── 실외기(변형마다 자리가 다르다)
+  if (v === 0) acUnit(c, X(404), 84)
+  else acUnit(c, X(40), 84)
+  if (v === 1) acUnit(c, X(250), 92, 0.85)
+}
+
+/** 북측 복도·계단면 모듈 */
+function northModule(c: Ctx, m: Ctx, ox: number, v: number) {
+  const X = (x: number) => ox + x
+  paint(c, WHITE, X(0), 0, 22, HH, 70 + v)
+  rect(c, 'rgba(0,0,0,0.1)', X(20), 0, 2, HH)
+  paint(c, WALL, X(22), 0, 206, HH, 71 + v)
+  rect(c, 'rgba(70,70,80,0.16)', X(22), HH - 3, 206, 3)
+  // 침실 창(두 짝, 한 짝은 어둡게) + 욕실 작은 창
+  const big = v === 0 ? [36, 124] : [30, 136]
+  rect(c, 'rgba(0,0,0,0.28)', X(big[0] - 1), 27, big[1] + 2, 60)
+  sash(c, m, X(big[0]), 28, big[1], 58, 2, -0.06)
+  rect(c, '#dcdcd8', X(big[0] - 3), 86, big[1] + 6, 4)
+  streak(c, X(big[0] + 4), 90, big[1] - 8, 36)
+  sash(c, m, X(182), 26, 36, 28, 1, -0.12)
+  streak(c, X(184), 56, 32, 30, 0.07)
+  // 흰 벽기둥(굵다)
+  paint(c, WHITE, X(228), 0, 14, HH, 72)
+  rect(c, 'rgba(0,0,0,0.12)', X(240), 0, 2, HH)
+  // 다용도실·주방 창(난간 달린 것도)
+  paint(c, WALL, X(242), 0, 124, HH, 73 + v)
+  rect(c, 'rgba(70,70,80,0.16)', X(242), HH - 3, 124, 3)
+  rect(c, 'rgba(0,0,0,0.28)', X(253), 23, 104, 68)
+  sash(c, m, X(254), 24, 102, 66, 2, -0.08)
+  if (v === 1) railing(c, m, X(250), 60, 110, 30)
+  else rect(c, '#dcdcd8', X(251), 90, 108, 4)
+  streak(c, X(258), 94, 94, 34)
+  paint(c, WHITE, X(366), 0, 12, HH, 74)
+  // 카키 벽(코어 옆) + 작은 창
+  paint(c, KHAKI, X(378), 0, 62, HH, 75 + v)
+  sash(c, m, X(392), 30, 34, 40, 1, -0.1)
+  rect(c, '#d4d2c8', X(390), 70, 38, 3)
+  if (v === 0) acUnit(c, X(388), 92, 0.8)
+  aoEdge(c, X(440), 0, HH, -1, 12, 0.3)
+  // ── 반쪽 계단실 코어: 진회색 세로 루버 판
+  rect(c, '#76797c', X(440), 0, 72, HH)
+  for (let x = 442; x < 512; x += 4.5) {
+    rect(c, '#8a8d90', X(x), 0, 1.6, HH)
+    rect(c, '#62656a', X(x + 1.6), 0, 1, HH)
+  }
+  // 층마다 판 이음매
+  rect(c, '#5f6166', X(440), HH - 4, 72, 2)
+  rect(c, '#9a9c9f', X(440), HH - 2, 72, 1)
+  rect(c, 'rgba(255,255,255,0.12)', X(440), 0, 2, HH)
+}
+
+/** 아틀라스 3장 — 남측·북측(변형 2개씩), 측벽 */
+export function apartmentTextures(anisotropy: number) {
+  const south = atlas(
+    W * 2,
+    HH,
+    (c, m) => {
+      southModule(c, m, 0, 0)
+      southModule(c, m, W, 1)
+    },
+    anisotropy,
+  )
+  const north = atlas(
+    W * 2,
+    HH,
+    (c, m) => {
+      northModule(c, m, 0, 0)
+      northModule(c, m, W, 1)
+    },
+    anisotropy,
+  )
+  // 측벽: 면 폭 전체 × 3개 층. 회백 바탕에 겹친 비늘 곡선, 양 끝 모서리 띠
+  const S = 512
+  const end = atlas(
+    S,
+    S,
+    (c, m) => {
+      paint(c, '#dcdcd9', 0, 0, S, S, 90)
+      c.strokeStyle = 'rgba(110,112,120,0.2)'
+      c.lineWidth = 1.5
+      const r = S / 3
+      for (let row = -1; row < 4; row++) {
+        const y = row * (S / 3) + S / 3
+        const off = row % 2 ? r / 2 : 0
+        for (let k = -1; k <= 3; k++) {
+          c.beginPath()
+          c.arc(off + k * r + r / 2, y + r * 0.62, r * 0.62, Math.PI * 1.08, Math.PI * 1.92)
+          c.stroke()
+        }
+      }
+      // 세로 롤러 얼룩
+      for (let i = 0; i < 40; i++) rect(c, `rgba(60,60,70,${0.02 + 0.03 * hash(i)})`, hash(i * 3.1) * S, 0, 2 + 8 * hash(i * 5.3), S)
+      // 양 끝 모서리 가까이 층마다 작은 창(발코니 옆 창)
+      for (let k = 0; k < 3; k++) {
+        const y = k * (S / 3)
+        for (const x of [16, S - 16 - 22]) {
+          rect(c, 'rgba(0,0,0,0.25)', x - 1, y + 49, 24, 58)
+          glass(c, m, x, y + 50, 22, 56, -0.1)
+          rect(c, '#e0e0dd', x + 10, y + 50, 2, 56)
+          rect(c, '#d6d6d2', x - 3, y + 106, 28, 3)
+        }
+      }
+      rect(c, '#cfcfcb', 0, 0, 10, S)
+      rect(c, '#cfcfcb', S - 10, 0, 10, S)
+      rect(c, 'rgba(0,0,0,0.1)', 10, 0, 2, S)
+      rect(c, 'rgba(0,0,0,0.1)', S - 12, 0, 2, S)
+    },
+    anisotropy,
+  )
+  end.wrapS = THREE.ClampToEdgeWrapping
+  return { south, north, end }
+}
+
+/**
+ * 저층·학교·대학 건물 창 텍스처(한 장 = 창 한 칸 4.5m × 한 층 3.4m). 벽은 흰색(정점 색 = 벽돌·석재 색과 곱해짐),
+ * 유리는 알파 마스크로 표시해 재질이 벽 색에 물들지 않게 되돌린다.
+ */
+export function lowTexture(anisotropy: number) {
+  return atlas(
+    128,
+    96,
+    (c, m) => {
+      paint(c, '#f2f1ee', 0, 0, 128, 96, 140)
+      // 층 띠(슬래브·인방)
+      rect(c, 'rgba(0,0,0,0.10)', 0, 0, 128, 8)
+      rect(c, 'rgba(255,255,255,0.25)', 0, 8, 128, 2)
+      rect(c, 'rgba(0,0,0,0.3)', 17, 23, 94, 47)
+      sash(c, m, 18, 24, 92, 45, 3, -0.15)
+      rect(c, '#d8d6d0', 15, 69, 98, 4)
+      streak(c, 22, 73, 84, 22, 0.08)
+    },
+    anisotropy,
+  )
+}
+
+/** 저층 재질: 벽은 정점 색(벽돌·석재)과 곱하고, 유리는 밝기만 받는다 */
+export function lowMaterial(map: THREE.Texture) {
+  const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, toneMapped: false })
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', 'vec4 lowTx = texture2D(map, vMapUv);\ndiffuseColor.rgb *= lowTx.rgb;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, lowTx.rgb * dot(vColor.rgb, vec3(0.42)), lowTx.a);',
+      )
+  }
+  return mat
+}
+
+/** 동 번호 숫자 0~9 (흰 바탕 없이 알파) */
+export function digitTexture(anisotropy: number) {
+  const cw = 64
+  const ch = 96
+  const cv = document.createElement('canvas')
+  cv.width = cw * 16
+  cv.height = ch + 32
+  const c = cv.getContext('2d')!
+  c.fillStyle = '#5a6170'
+  c.font = `500 ${ch}px "Helvetica Neue", Arial, sans-serif`
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  for (let d = 0; d < 10; d++) c.fillText(String(d), d * cw + cw / 2, (ch + 32) / 2 + 4, cw - 6)
+  const t = new THREE.CanvasTexture(cv)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = anisotropy
+  return t
+}
+
+const GLSL_COMMON = /* glsl */ `
+uniform float uLite;
+uniform vec2 uPier;
+uniform float uVariants;
+uniform float uVScale;
+uniform vec3 uSky;
+varying vec3 vWPos;
+varying float vSh;
+float fhash(vec2 p) {
+  p = fract(p * vec2(0.1031, 0.1030));
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.x);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fhash(i), fhash(i + vec2(1, 0)), f.x), mix(fhash(i + vec2(0, 1)), fhash(i + vec2(1, 1)), f.x), f.y);
+}
+`
+
+/**
+ * 아파트 입면 재질. uv.x = 세대 모듈 번호 + 모듈 안 위치, uv.y = 층 번호 + 층 안 위치.
+ * aSh = 벽기둥·코어가 오목한 면에 드리우는 해 그림자 폭(모듈 폭 단위, 부호 = 방향) — 정점마다 굽는다.
+ */
+export function apartmentMaterial(map: THREE.Texture, pier: readonly [number, number], lite: boolean, variants = 2, vScale = 1) {
+  const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, toneMapped: false })
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLite = { value: lite ? 1 : 0 }
+    sh.uniforms.uPier = { value: new THREE.Vector2(pier[0], pier[1]) }
+    sh.uniforms.uVariants = { value: variants }
+    sh.uniforms.uVScale = { value: vScale }
+    sh.uniforms.uSky = { value: new THREE.Color('#cfdde4') }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSh;\nvarying vec3 vWPos;\nvarying float vSh;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSh = aSh;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON).replace(
+      '#include <map_fragment>',
+      /* glsl */ `
+      vec2 uvR = vMapUv;
+      float mi = floor(uvR.x);
+      float fl = floor(uvR.y);
+      float t = uvR.x - mi;
+      float odd = mod(mi, 2.0);
+      float tt = mix(t, 1.0 - t, odd);
+      float hA = fhash(vec2(mi * 1.37 + 0.5, fl * 0.71 + 3.1));
+      float variant = uLite > 0.5 || uVariants < 1.5 ? 0.0 : step(0.55, hA);
+      vec2 sx = vec2(mix(1.0, -1.0, odd) / uVariants, 1.0);
+      vec4 tex = textureGrad(map, vec2((tt + variant) / uVariants, uvR.y), dFdx(uvR) * sx, dFdy(uvR) * sx);
+      float storey = uvR.y * uVScale;
+      vec3 col = tex.rgb;
+      float g = tex.a;
+      // 벽기둥 해 그림자(오목한 발코니·벽에)
+      float s = vSh * mix(1.0, -1.0, odd);
+      float shd = s > 0.0 ? step(uPier.y, tt) * step(tt, uPier.y + s) : step(uPier.x + s, tt) * step(tt, uPier.x);
+      if (uLite < 0.5) {
+        // 세대·층마다 다른 유리: 밝기, 커튼·블라인드, 반사
+        float h1 = fhash(vec2(mi + 17.0, fl * 1.3 + 5.0));
+        float h2 = fhash(vec2(mi * 2.1 + 3.0, fl + 41.0));
+        float h3 = fhash(vec2(mi + fl * 0.37, fl * 3.7 + mi));
+        vec3 gc = col * (0.7 + 0.5 * h1);
+        // 유리 종류: 일부 세대는 반사 코팅(회청색)·브론즈 유리
+        float gt = fhash(vec2(mi * 0.73 + 9.0, floor(fl / 3.0) + mi));
+        gc = mix(gc, vec3(dot(gc, vec3(0.33))) * vec3(0.95, 1.0, 1.08) * 1.15, step(0.86, gt));
+        gc = mix(gc, gc * vec3(1.15, 0.95, 0.78), step(0.94, gt));
+        // 커튼: 유리 일부(좌·우·가운데)가 흰·베이지 천
+        float c0 = floor(h2 * 3.0) / 3.0;
+        float inC = step(c0, fract(tt * 2.0)) * step(fract(tt * 2.0), c0 + 0.38 + 0.3 * h3);
+        vec3 cloth = mix(vec3(0.80, 0.78, 0.72), vec3(0.62, 0.66, 0.68), step(0.6, h1));
+        gc = mix(gc, cloth * (0.75 + 0.2 * fract(uvR.y * 1.0)), inC * step(0.45, h2) * 0.62);
+        // 어둡게 비치는 창(실내가 깊거나 문이 열린 칸)
+        gc *= mix(1.0, 0.62, step(0.82, h3));
+        // 하늘 반사(비스듬히 볼수록 강하게)
+        vec3 nrm = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
+        vec3 V = normalize(cameraPosition - vWPos);
+        float fr = pow(1.0 - abs(dot(nrm, V)), 4.0);
+        vec3 sky = mix(uSky * 0.82, uSky, clamp((vWPos.y + 40.0) / 90.0, 0.0, 1.0));
+        gc = mix(gc, sky, clamp(0.04 + 0.6 * fr, 0.0, 0.7));
+        col = mix(col, gc, g);
+        // 도장면 얼룩: 세로 빗물 자국 + 큰 얼룩
+        float st = vnoise(vec2(vWPos.x + vWPos.z, storey * 0.25) * vec2(0.8, 0.1)) * 0.6 + vnoise(vec2(vWPos.x - vWPos.z, storey) * vec2(0.12, 0.08)) * 0.4;
+        col *= mix(0.93 + 0.1 * st, 1.0, g);
+        // 아래층일수록 이웃 동에 하늘이 가려 어둡고, 저층 3개 층은 때가 탄다
+        col *= (0.84 + 0.16 * smoothstep(0.0, 14.0, storey)) * (0.92 + 0.08 * smoothstep(0.0, 3.0, storey));
+      }
+      // 저층부 걸레받이: 1층 바닥 둘레 화강석 띠(진회색)
+      col = mix(col, vec3(0.52, 0.51, 0.5), step(storey, 0.3) * step(-1.5, storey) * (1.0 - g));
+      col *= 1.0 - 0.32 * clamp(shd, 0.0, 1.0);
+      diffuseColor.rgb *= col;
+      `,
+    )
+  }
+  return mat
+}

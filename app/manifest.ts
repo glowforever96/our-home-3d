@@ -1,0 +1,20 @@
+import type { MetadataRoute } from 'next'
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: '우리집 3D',
+    short_name: '우리집',
+    description: '우리집을 3D로 걸어다니며 가구 배치를 미리 보는 앱',
+    start_url: '/',
+    display: 'standalone',
+    orientation: 'any',
+    background_color: '#1f1d1a',
+    theme_color: '#1f1d1a',
+    lang: 'ko',
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }
+}

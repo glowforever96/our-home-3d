@@ -1,0 +1,256 @@
+:root {
+  --ink: #1f1d1a;
+  --panel: rgba(31, 29, 26, 0.72);
+  --line: rgba(255, 255, 255, 0.14);
+  --text: #f4f1ea;
+  --muted: #bdb7aa;
+  --accent: #e85430;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--text);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+}
+
+.app canvas {
+  display: block;
+  cursor: grab;
+}
+
+.app canvas:active {
+  cursor: grabbing;
+}
+
+/* ── 상단 바 */
+.topbar {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.topbar > * {
+  pointer-events: auto;
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.title strong {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.title span {
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 3.5em;
+}
+
+.seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.seg button {
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.seg button[aria-selected='true'],
+.seg button[aria-checked='true'] {
+  background: var(--text);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── 평면도 */
+.map-panel {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: min(300px, 44vw);
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.map-panel.closed {
+  width: auto;
+  padding: 3px;
+}
+
+.map-toggle {
+  display: block;
+  margin-left: auto;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.minimap {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.minimap .room {
+  font-size: 520px;
+  font-weight: 600;
+  fill: #3b3a38;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  cursor: pointer;
+}
+
+.minimap .room.small {
+  font-size: 360px;
+}
+
+/* ── 방 이동 */
+.rooms {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  justify-content: safe center;
+}
+
+.rooms::-webkit-scrollbar {
+  display: none;
+}
+
+.rooms button {
+  flex: none;
+  padding: 9px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.rooms button.on {
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(62px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  background: rgba(31, 29, 26, 0.5);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── 조이스틱 */
+.joystick {
+  position: absolute;
+  left: calc(22px + env(safe-area-inset-left));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(31, 29, 26, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+
+.joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(244, 241, 234, 0.9);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .map-panel {
+    width: min(210px, 46vw);
+  }
+  .title span {
+    display: none;
+  }
+  .hint {
+    display: none;
+  }
+}
