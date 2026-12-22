@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   title: '우리집 3D',
   description: '우리집을 3D로 걸어다니며 가구 배치를 미리 보는 앱',
   appleWebApp: { capable: true, title: '우리집 3D', statusBarStyle: 'black-translucent' },
-  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+  // 탭 아이콘은 app/favicon.ico가 자동으로 연결된다
+  icons: { apple: '/apple-touch-icon.png' },
   // 사적인 공간 정보라 검색엔진에 노출하지 않는다
   robots: { index: false, follow: false },
 }
