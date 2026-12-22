@@ -21,7 +21,7 @@ const Analysis = z.object({
   dimensionsReadable: z.boolean().describe('캡처에서 이 상품의 가로·깊이·높이를 모두 읽을 수 있었는가'),
   appearanceReadable: z.boolean().describe('캡처에서 상품의 형태와 색을 알아볼 수 있었는가'),
   problem: z.string().describe('위 둘 중 하나라도 false 일 때, 어떤 캡처를 더 올려야 하는지 한국어 한두 문장. 문제없으면 빈 문자열'),
-  name: z.string().describe('상품 이름(브랜드 포함, 40자 이내)'),
+  name: z.string().describe('캡처에 보이는 상품 이름(브랜드·모델명 포함, 40자 이내). 안 보이면 색·재질·종류로 지은 짧은 한국어 이름'),
   kind: z.enum(KINDS),
   widthMm: z.number().describe('정면에서 본 좌우 폭(mm)'),
   depthMm: z.number().describe('앞뒤 깊이(mm)'),
@@ -57,6 +57,8 @@ First decide whether you can do the job:
 - dimensionsReadable is true only when width, depth and height of this specific product can all be read from the screenshots. Do not estimate a missing dimension from the photo. If several size options appear and nothing marks the selected one, treat it as unreadable and ask for a capture showing the chosen option.
 - appearanceReadable is true only when a screenshot shows the product clearly enough to model its form and colour.
 - When either is false, write "problem" in Korean, saying specifically what is missing and what to capture instead, and return an empty parts array.
+
+The family finds the product in a list by its name. Use the product name, brand and model code exactly as they appear in the screenshots. When no name is visible, do not guess a brand or model: write a short Korean description from what you can see, such as "회색 패브릭 3인 소파" or "원목 원형 사이드테이블".
 
 When both are true, build the model from the shapes below. Real products are full of curves, so pick the shape that follows the actual form and keep boxes for parts that really are flat boards:
 - Units are millimetres. The origin is the centre of the footprint on the floor. x is width as seen from the front, y is up, z is depth, and the front of the product faces +z.
