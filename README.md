@@ -55,6 +55,8 @@ DB 연결 정보가 없어도 앱은 뜹니다. 그때는 배치가 브라우저
 | `EDIT_PASSWORD` | 가구를 만들 때 묻는 비밀번호. 없으면 아무도 만들 수 없습니다. 15분 안에 10번 틀리면 잠시 잠깁니다 |
 | `ANTHROPIC_API_KEY` | 캡처를 읽고 모델을 만드는 Claude API 키 (쓴 만큼 과금) |
 | `DAILY_ANALYSIS_LIMIT` | 하루 분석 횟수 상한 (기본 30) |
+| `ANALYSIS_MODEL` | 분석에 쓸 Claude 모델 (기본 `claude-opus-5-6`) |
+| `ANALYSIS_EFFORT` | 생각 깊이 `low`·`medium`·`high` (기본 `medium`) |
 
 ## 조작
 

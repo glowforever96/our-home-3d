@@ -14,7 +14,8 @@ export interface Shot {
   data: string
 }
 
-const Vec = z.object({ x: z.number(), y: z.number(), z: z.number() })
+// 출력이 짧을수록 빨리 끝난다: 벡터는 [x,y,z] 배열로, 재질은 번호로 가리킨다
+const V3 = z.array(z.number()).describe('[x, y, z]')
 
 const Analysis = z.object({
   dimensionsReadable: z.boolean().describe('캡처에서 이 상품의 가로·깊이·높이를 모두 읽을 수 있었는가'),
@@ -26,20 +27,24 @@ const Analysis = z.object({
   depthMm: z.number().describe('앞뒤 깊이(mm)'),
   heightMm: z.number().describe('전체 높이(mm)'),
   dimensionSource: z.string().describe('치수를 읽은 원문 그대로(예: "W600 x D470 x H1040mm")'),
-  parts: z.array(
+  materials: z.array(
     z.object({
-      label: z.string(),
-      shape: z.enum(SHAPES),
-      size: Vec,
-      pos: Vec,
-      rotDeg: Vec,
       color: z.string().describe('#rrggbb'),
       roughness: z.number(),
       metalness: z.number(),
-      radiusMm: z.number().describe('box·extrude 모서리 둥글림. 각진 부품은 0'),
+    }),
+  ),
+  parts: z.array(
+    z.object({
+      shape: z.enum(SHAPES),
+      size: V3,
+      pos: V3,
+      rot: V3.describe('[x, y, z] 도'),
+      mat: z.number().describe('materials 의 번호(0부터)'),
+      radius: z.number().describe('box·extrude 모서리 둥글림(mm). 각진 부품은 0'),
       taper: z.number().describe('cylinder 윗면 지름 ÷ 아랫면 지름. 곧은 기둥은 1'),
-      points: z.array(Vec).describe('lathe·extrude·tube 의 점. 다른 도형은 빈 배열'),
-      smooth: z.boolean().describe('points 사이를 곡선으로 이을지'),
+      pts: z.array(z.number()).describe('lathe·extrude 는 x,y 쌍을, tube 는 x,y,z 를 이어 쓴 숫자 목록. 다른 도형은 빈 배열'),
+      smooth: z.boolean().describe('pts 사이를 곡선으로 이을지'),
     }),
   ),
 })
@@ -55,21 +60,23 @@ First decide whether you can do the job:
 
 When both are true, build the model from the shapes below. Real products are full of curves, so pick the shape that follows the actual form and keep boxes for parts that really are flat boards:
 - Units are millimetres. The origin is the centre of the footprint on the floor. x is width as seen from the front, y is up, z is depth, and the front of the product faces +z.
-- box: size is (width, height, depth); radiusMm rounds its edges.
-- cylinder: its axis runs along y, size is (diameter, length, diameter); rotate it with rotDeg to lay it down. taper is top diameter divided by bottom diameter: 1 for a straight post, below 1 for a tapered leg, 0 for a cone, above 1 for a shape that flares upward.
+- Every vector is written as an array [x, y, z] of whole millimetres (whole degrees for rot).
+- materials lists each distinct surface once; a part points at one with mat (index from 0).
+- box: size is [width, height, depth]; radius rounds its edges.
+- cylinder: its axis runs along y, size is [diameter, length, diameter]; rotate it with rot to lay it down. taper is top diameter divided by bottom diameter: 1 for a straight post, below 1 for a tapered leg, 0 for a cone, above 1 for a shape that flares upward.
 - sphere: size is the three diameters, so it also makes ellipsoids and pebble-like cushions.
 - capsule: a cylinder with hemispherical ends along y, size is (diameter, total length, diameter). Good for bolsters and rounded arms.
 - torus: a ring lying flat in the xz plane, size is (outer diameter, tube thickness, outer diameter).
-- lathe: a profile revolved around the y axis. points are (x = radius, y = height) listed from bottom to top; z is ignored. Use it for anything round about a vertical axis: vases, pots, lamp shades and bases, bowls, round tables and stools, pedestal legs, pendant lights. A profile that does not return to radius 0 leaves the shape open, which is right for shades and pots; to give a wall visible thickness, run the profile up the outside and back down the inside.
-- extrude: a closed 2D outline in the xy plane pushed along z. points are (x, y) around the outline; z is ignored; size.z is the thickness, centred on the part. Use it for curved silhouettes seen from one direction: the side profile of a lounge chair or sofa arm, a curved headboard, an arched mirror, a kidney-shaped table top (rotate it flat with rotDeg x = -90), a leaf. radiusMm softens its front and back edges.
-- tube: a round rod following a 3D path. points are (x, y, z) along the centre line and size.x is the rod diameter. Use it for bent metal or wood frames, cantilever chair legs, arc lamps, handles, hairpin legs, plant stems.
+- lathe: a profile revolved around the y axis. pts is a flat list of radius, height pairs from bottom to top, e.g. [60,0, 90,120, 40,300]. Use it for anything round about a vertical axis: vases, pots, lamp shades and bases, bowls, round tables and stools, pedestal legs, pendant lights. A profile that does not return to radius 0 leaves the shape open, which is right for shades and pots; to give a wall visible thickness, run the profile up the outside and back down the inside.
+- extrude: a closed 2D outline in the xy plane pushed along z. pts is a flat list of x, y pairs around the outline; size[2] is the thickness, centred on the part. Use it for curved silhouettes seen from one direction: the side profile of a lounge chair or sofa arm, a curved headboard, an arched mirror, a kidney-shaped table top (rotate it flat with rot x = -90), a leaf. radius softens its front and back edges.
+- tube: a round rod following a 3D path. pts is a flat list of x, y, z triples along the centre line and size[0] is the rod diameter. Use it for bent metal or wood frames, cantilever chair legs, arc lamps, handles, hairpin legs, plant stems.
 - smooth applies to lathe, extrude and tube: true passes a smooth curve through the points (5 to 12 points describe most curves), false joins them with straight lines. At most 40 points per part.
-- pos is the centre of box, cylinder, sphere, capsule and torus. For lathe, extrude and tube, pos is the origin that the points are measured from. rotDeg is an XYZ Euler rotation about pos, in degrees. size components a shape does not use are 0, points is empty for shapes that do not use it, and taper is 1 except on cylinders.
+- pos is the centre of box, cylinder, sphere, capsule and torus. For lathe, extrude and tube, pos is the origin that pts is measured from. rot is an XYZ Euler rotation about pos, in degrees. size components a shape does not use are 0, pts is empty for shapes that do not use it, and taper is 1 except on cylinders.
 - All parts together must exactly fill the bounding box widthMm x heightMm x depthMm, sitting on y = 0. Korean listings usually write 가로/폭(W) x 세로/깊이(D) x 높이(H); check the drawing if the order is unclear.
-- Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts; a simple object such as a vase may need only one to three. Foliage can be a handful of overlapping ellipsoids or leaf-shaped extrusions in the plant's colours. An extrusion is paper-thin when seen edge-on, so turn leaves, petals and other thin cut-outs to face different directions (vary rotDeg y and tilt them) so the object reads from every side of the room.
+- Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts; a simple object such as a vase may need only one to three. Foliage can be a handful of overlapping ellipsoids or leaf-shaped extrusions in the plant's colours. An extrusion is paper-thin when seen edge-on, so turn leaves, petals and other thin cut-outs to face different directions (vary rot y and tilt them) so the object reads from every side of the room.
 - Open storage (shelves, bookcases, racks) is built from its panels so it stays open, never as one solid block. Parts may overlap where they join.
-- Use radiusMm for soft or rounded edges (cushions 40 to 80, moulded plastic 10 to 30); leave it 0 for boards and metal.
-- Colours come from the product photos as #rrggbb, sampled from the lit surface rather than shadows. roughness: fabric 0.9 to 1, matte wood or laminate 0.6 to 0.8, gloss or glass 0.1 to 0.3. metalness: 1 for bare metal, otherwise 0.`
+- Use radius for soft or rounded edges (cushions 40 to 80, moulded plastic 10 to 30); leave it 0 for boards and metal.
+- Material colours come from the product photos as #rrggbb, sampled from the lit surface rather than shadows. roughness: fabric 0.9 to 1, matte wood or laminate 0.6 to 0.8, gloss or glass 0.1 to 0.3. metalness: 1 for bare metal, otherwise 0.`
 
 export type AnalysisResult =
   | { ok: false; error: string; missing: { dimensions: boolean; appearance: boolean } }
@@ -81,29 +88,33 @@ export type AnalysisResult =
       h: number
       source: string
       parts: ModelPart[]
+      /** 걸린 시간과 토큰 수 (비용·속도 확인용) */
+      stats: { model: string; effort: string; ms: number; inputTokens: number; outputTokens: number }
     }
 
 export class AnalysisError extends Error {
-  constructor(
-    message: string,
-    public status = 502,
-  ) {
+  status: number
+  constructor(message: string, status = 502) {
     super(message)
+    this.status = status
   }
 }
 
 const num = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo)
-const vec = (v: { x: number; y: number; z: number }, lo: number, hi: number): [number, number, number] => [
-  num(v.x, lo, hi),
-  num(v.y, lo, hi),
-  num(v.z, lo, hi),
-]
+const vec = (v: number[], lo: number, hi: number): [number, number, number] => [num(v[0] ?? 0, lo, hi), num(v[1] ?? 0, lo, hi), num(v[2] ?? 0, lo, hi)]
 
-export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
+type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
+
+export async function analyzeShots(shots: Shot[], opts: { model?: string; effort?: string } = {}): Promise<AnalysisResult> {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     throw new AnalysisError('서버에 ANTHROPIC_API_KEY 가 설정되지 않았습니다.', 503)
   }
   const client = new Anthropic()
+  const model = opts.model || process.env.ANALYSIS_MODEL || 'claude-opus-5-6'
+  const wanted = (opts.effort || process.env.ANALYSIS_EFFORT || 'medium') as Effort
+  const effort = EFFORTS.includes(wanted) ? wanted : 'medium'
+  const started = Date.now()
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = []
   const count = { dim: 0, look: 0 }
@@ -117,14 +128,14 @@ export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
   let res
   try {
     res = await client.beta.messages.parse({
-      model: 'claude-opus-5-6',
+      model,
       max_tokens: 20000,
       betas: ['server-side-fallback-2026-07-01'],
       // 안전 분류기가 요청을 거절하면 같은 호출 안에서 다른 모델로 다시 시도한다
       fallbacks: 'default',
       system: SYSTEM,
       messages: [{ role: 'user', content }],
-      output_config: { effort: 'medium', format: betaZodOutputFormat(Analysis) },
+      output_config: { effort, format: betaZodOutputFormat(Analysis) },
     })
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new AnalysisError('Claude API 키가 올바르지 않습니다.', 503)
@@ -153,19 +164,30 @@ export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
     }
   }
 
-  const parts: ModelPart[] = a.parts.slice(0, 80).map((p) => ({
-    shape: p.shape,
-    size: vec(p.size, 0, 6000),
-    pos: vec(p.pos, -6000, 6000),
-    rot: vec(p.rotDeg, -360, 360),
-    color: /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : '#b8b2a7',
-    roughness: num(p.roughness, 0, 1),
-    metalness: num(p.metalness, 0, 1),
-    radius: num(p.radiusMm, 0, 500),
-    taper: num(p.taper, 0, 4),
-    points: p.points.slice(0, MAX_POINTS).map((v) => vec(v, -6000, 6000)),
-    smooth: p.smooth,
-  }))
+  const parts: ModelPart[] = a.parts.slice(0, 80).map((p) => {
+    const m = a.materials[Math.round(p.mat)] ?? a.materials[0]
+    const step = p.shape === 'tube' ? 3 : 2
+    const points: [number, number, number][] = []
+    for (let i = 0; i + step <= p.pts.length && points.length < MAX_POINTS; i += step) {
+      points.push(vec([p.pts[i], p.pts[i + 1], step === 3 ? p.pts[i + 2] : 0], -6000, 6000))
+    }
+    return {
+      shape: p.shape,
+      size: vec(p.size, 0, 6000),
+      pos: vec(p.pos, -6000, 6000),
+      rot: vec(p.rot, -360, 360),
+      color: m && /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color : '#b8b2a7',
+      roughness: num(m?.roughness ?? 0.8, 0, 1),
+      metalness: num(m?.metalness ?? 0, 0, 1),
+      radius: num(p.radius, 0, 500),
+      taper: num(p.taper, 0, 4),
+      points,
+      smooth: p.smooth,
+    }
+  })
+
+  const stats = { model: res.model, effort, ms: Date.now() - started, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens }
+  console.info('analyze:', JSON.stringify(stats))
 
   return {
     ok: true,
@@ -175,5 +197,6 @@ export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
     h: Math.round(a.heightMm),
     source: a.dimensionSource.slice(0, 120),
     parts,
+    stats,
   }
 }
