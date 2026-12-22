@@ -529,25 +529,36 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-.catalog {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  width: min(400px, calc(100vw - 24px));
-  padding: 4px;
-}
-
-.catalog button {
+/* 가구 목록 창: 손가락으로 누르기 쉽게 한 줄에 하나씩 크게 */
+.cat-list {
+  display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 5px;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.catalog small {
-  font-size: inherit;
+.cat-list button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text);
+  background: var(--kbd);
+}
+
+.cat-list small {
+  font-size: 14px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .selbar {
@@ -578,9 +589,11 @@ button:focus-visible {
   .selbar button:hover {
     color: var(--text);
   }
-  .catalog button:hover,
   .selbar button:hover {
     background: var(--kbd);
+  }
+  .cat-list button:hover {
+    outline: 1px solid var(--muted);
   }
 }
 
@@ -598,10 +611,6 @@ button:focus-visible {
     right: calc(12px + env(safe-area-inset-right));
     transform: none;
     align-items: flex-end;
-  }
-  .catalog {
-    grid-template-columns: repeat(2, 1fr);
-    width: 200px;
   }
   .selbar .dim {
     display: none;

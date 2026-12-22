@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CATALOG, KIND } from '../furniture/catalog'
 import { furniture, useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
@@ -9,7 +10,52 @@ import { Kbd } from './Controls'
 const STEP = Math.PI / 12 // 15°
 const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
 
-/** 아래쪽 가운데: 시점 전환, 가구 목록(시험용 기본 가구 + 캡처로 만든 가구)에서 꺼내 놓기, 고른 가구 다루기 */
+/** 폭 × 깊이 × 높이, cm */
+const dims = (size: [number, number, number]) => `${size.map((v) => Math.round(v / 10)).join(' × ')} cm`
+
+/** 가구 목록 창: 만들어 둔 가구를 골라 집 안에 꺼내 놓는다 */
+function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
+  // .dock 은 transform 으로 자리를 잡아서, 그 안에 두면 화면 전체를 덮지 못한다
+  return createPortal(
+    <div className="af-scrim" role="dialog" aria-modal aria-label="가구 목록" onClick={onClose}>
+      <div className="af-sheet chip" onClick={(e) => e.stopPropagation()}>
+        <h2>가구 목록</h2>
+        {CATALOG.length === 0 ? (
+          <p className="af-lead">아직 등록된 가구가 없습니다. 위쪽의 가구 추가로 만들어 주세요.</p>
+        ) : (
+          <>
+            <p className="af-lead">놓을 가구를 고르세요. 치수는 폭 × 깊이 × 높이입니다.</p>
+            <ul className="cat-list">
+              {CATALOG.map((k) => (
+                <li key={k.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // 놓을 자리가 없으면 목록을 닫아야 아래쪽 안내가 보인다
+                      furniture.add(k.id, mode)
+                      onClose()
+                    }}
+                  >
+                    <span>{k.name}</span>
+                    <small>({dims(k.size)})</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="af-row">
+          <button type="button" className="af-btn" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** 아래쪽 가운데: 시점 전환, 가구 목록 열기, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
   const { items, selected, note, sync } = useFurniture()
   const [open, setOpen] = useState(false)
@@ -49,7 +95,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
       {sel && (
         <div className="chip selbar">
           <span>{KIND[sel.kind].name}</span>
-          <span className="dim">{KIND[sel.kind].size.join(' × ')}</span>
+          <span className="dim">{dims(KIND[sel.kind].size)}</span>
           <button onClick={() => furniture.rotateBy(sel.id, STEP)} aria-label="왼쪽으로 15도 돌리기">
             ↺
           </button>
@@ -72,21 +118,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
         </p>
       )}
 
-      {open && (
-        <div className="chip catalog">
-          {CATALOG.map((k) => (
-            <button
-              key={k.id}
-              onClick={() => {
-                if (furniture.add(k.id, mode)) setOpen(false)
-              }}
-            >
-              <span>{k.name}</span>
-              <small>{k.size.join(' × ')}</small>
-            </button>
-          ))}
-        </div>
-      )}
+      {open && <CatalogDialog mode={mode} onClose={() => setOpen(false)} />}
 
       <div className="dock-row">
         <div className="chip seg" role="group" aria-label="시점">
@@ -99,7 +131,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           {!touch && <Kbd>V</Kbd>}
         </div>
         <button className="chip dock-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? '닫기' : '가구 목록'}
+          가구 목록
           {!touch && <Kbd>F</Kbd>}
         </button>
         {showSync && (
