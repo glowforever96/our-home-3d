@@ -3,7 +3,9 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 import type { ModelPart } from '../furniture/catalog'
 
-const KINDS = ['sofa', 'bed', 'table', 'desk', 'chair', 'storage', 'shelf', 'appliance', 'lighting', 'rug', 'other'] as const
+const KINDS = ['sofa', 'bed', 'table', 'desk', 'chair', 'storage', 'shelf', 'appliance', 'lighting', 'rug', 'plant', 'decor', 'other'] as const
+const SHAPES = ['box', 'cylinder', 'sphere', 'capsule', 'torus', 'lathe', 'extrude', 'tube'] as const
+const MAX_POINTS = 40
 
 export interface Shot {
   /** dim = 치수가 보이는 캡처, look = 생김새가 보이는 캡처 */
@@ -27,19 +29,22 @@ const Analysis = z.object({
   parts: z.array(
     z.object({
       label: z.string(),
-      shape: z.enum(['box', 'cylinder', 'sphere']),
+      shape: z.enum(SHAPES),
       size: Vec,
       pos: Vec,
       rotDeg: Vec,
       color: z.string().describe('#rrggbb'),
       roughness: z.number(),
       metalness: z.number(),
-      radiusMm: z.number().describe('box 모서리 둥글림. 각진 부품은 0'),
+      radiusMm: z.number().describe('box·extrude 모서리 둥글림. 각진 부품은 0'),
+      taper: z.number().describe('cylinder 윗면 지름 ÷ 아랫면 지름. 곧은 기둥은 1'),
+      points: z.array(Vec).describe('lathe·extrude·tube 의 점. 다른 도형은 빈 배열'),
+      smooth: z.boolean().describe('points 사이를 곡선으로 이을지'),
     }),
   ),
 })
 
-const SYSTEM = `You turn shopping-page screenshots of one piece of furniture or home appliance into a dimensioned 3D model for a Korean family's apartment planner. The family uses the model to judge whether the product fits a room and how it will look there, so the overall size must be exact and the silhouette, proportions and colours should be recognisable as this product.
+const SYSTEM = `You turn shopping-page screenshots of one product for the home (furniture, an appliance, a lamp, a plant, a decorative object) into a dimensioned 3D model for a Korean family's apartment planner. The family uses the model to judge whether the product fits a room and how it will look there, so the overall size must be exact and the silhouette, proportions and colours should be recognisable as this product.
 
 You receive screenshots in two groups. "치수 캡처" should show the product's size (a spec table, a dimension drawing, or sizes in the product name). "생김새 캡처" should show what the product looks like. People sometimes upload the wrong thing, a cropped image, or a page where several size options are listed without saying which was chosen.
 
@@ -48,12 +53,20 @@ First decide whether you can do the job:
 - appearanceReadable is true only when a screenshot shows the product clearly enough to model its form and colour.
 - When either is false, write "problem" in Korean, saying specifically what is missing and what to capture instead, and return an empty parts array.
 
-When both are true, build the model from primitives:
+When both are true, build the model from the shapes below. Real products are full of curves, so pick the shape that follows the actual form and keep boxes for parts that really are flat boards:
 - Units are millimetres. The origin is the centre of the footprint on the floor. x is width as seen from the front, y is up, z is depth, and the front of the product faces +z.
-- box: size is (width, height, depth). cylinder: its axis runs along y, size is (diameter, length, diameter); rotate it with rotDeg to lay it down. sphere: size is the three diameters.
-- pos is the centre of the part. rotDeg is an XYZ Euler rotation about that centre, in degrees.
+- box: size is (width, height, depth); radiusMm rounds its edges.
+- cylinder: its axis runs along y, size is (diameter, length, diameter); rotate it with rotDeg to lay it down. taper is top diameter divided by bottom diameter: 1 for a straight post, below 1 for a tapered leg, 0 for a cone, above 1 for a shape that flares upward.
+- sphere: size is the three diameters, so it also makes ellipsoids and pebble-like cushions.
+- capsule: a cylinder with hemispherical ends along y, size is (diameter, total length, diameter). Good for bolsters and rounded arms.
+- torus: a ring lying flat in the xz plane, size is (outer diameter, tube thickness, outer diameter).
+- lathe: a profile revolved around the y axis. points are (x = radius, y = height) listed from bottom to top; z is ignored. Use it for anything round about a vertical axis: vases, pots, lamp shades and bases, bowls, round tables and stools, pedestal legs, pendant lights. A profile that does not return to radius 0 leaves the shape open, which is right for shades and pots; to give a wall visible thickness, run the profile up the outside and back down the inside.
+- extrude: a closed 2D outline in the xy plane pushed along z. points are (x, y) around the outline; z is ignored; size.z is the thickness, centred on the part. Use it for curved silhouettes seen from one direction: the side profile of a lounge chair or sofa arm, a curved headboard, an arched mirror, a kidney-shaped table top (rotate it flat with rotDeg x = -90), a leaf. radiusMm softens its front and back edges.
+- tube: a round rod following a 3D path. points are (x, y, z) along the centre line and size.x is the rod diameter. Use it for bent metal or wood frames, cantilever chair legs, arc lamps, handles, hairpin legs, plant stems.
+- smooth applies to lathe, extrude and tube: true passes a smooth curve through the points (5 to 12 points describe most curves), false joins them with straight lines. At most 40 points per part.
+- pos is the centre of box, cylinder, sphere, capsule and torus. For lathe, extrude and tube, pos is the origin that the points are measured from. rotDeg is an XYZ Euler rotation about pos, in degrees. size components a shape does not use are 0, points is empty for shapes that do not use it, and taper is 1 except on cylinders.
 - All parts together must exactly fill the bounding box widthMm x heightMm x depthMm, sitting on y = 0. Korean listings usually write 가로/폭(W) x 세로/깊이(D) x 높이(H); check the drawing if the order is unclear.
-- Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts.
+- Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts; a simple object such as a vase may need only one to three. Foliage can be a handful of overlapping ellipsoids or leaf-shaped extrusions in the plant's colours. An extrusion is paper-thin when seen edge-on, so turn leaves, petals and other thin cut-outs to face different directions (vary rotDeg y and tilt them) so the object reads from every side of the room.
 - Open storage (shelves, bookcases, racks) is built from its panels so it stays open, never as one solid block. Parts may overlap where they join.
 - Use radiusMm for soft or rounded edges (cushions 40 to 80, moulded plastic 10 to 30); leave it 0 for boards and metal.
 - Colours come from the product photos as #rrggbb, sampled from the lit surface rather than shadows. roughness: fabric 0.9 to 1, matte wood or laminate 0.6 to 0.8, gloss or glass 0.1 to 0.3. metalness: 1 for bare metal, otherwise 0.`
@@ -105,7 +118,7 @@ export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
   try {
     res = await client.beta.messages.parse({
       model: 'claude-opus-5-6',
-      max_tokens: 16000,
+      max_tokens: 20000,
       betas: ['server-side-fallback-2026-07-01'],
       // 안전 분류기가 요청을 거절하면 같은 호출 안에서 다른 모델로 다시 시도한다
       fallbacks: 'default',
@@ -142,13 +155,16 @@ export async function analyzeShots(shots: Shot[]): Promise<AnalysisResult> {
 
   const parts: ModelPart[] = a.parts.slice(0, 80).map((p) => ({
     shape: p.shape,
-    size: vec(p.size, 1, 6000),
+    size: vec(p.size, 0, 6000),
     pos: vec(p.pos, -6000, 6000),
     rot: vec(p.rotDeg, -360, 360),
     color: /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : '#b8b2a7',
     roughness: num(p.roughness, 0, 1),
     metalness: num(p.metalness, 0, 1),
     radius: num(p.radiusMm, 0, 500),
+    taper: num(p.taper, 0, 4),
+    points: p.points.slice(0, MAX_POINTS).map((v) => vec(v, -6000, 6000)),
+    smooth: p.smooth,
   }))
 
   return {

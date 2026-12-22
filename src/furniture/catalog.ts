@@ -15,10 +15,13 @@ export interface Part {
 
 /**
  * 캡처에서 만든 모델의 부품. 좌표계는 위와 같다.
- * box: size=[폭,높이,깊이] / cylinder: 축이 y, size=[지름,길이,지름] / sphere: size=세 방향 지름
+ * box: size=[폭,높이,깊이] / cylinder·capsule: 축이 y, size=[지름,길이,지름] / sphere: size=세 방향 지름
+ * torus: xz 평면에 누운 고리, size=[바깥지름,굵기,바깥지름]
+ * lathe: points(x=반지름, y=높이)를 y축으로 돌린 회전체 / extrude: points(x,y) 윤곽을 z로 size[2]만큼 밀어낸 판
+ * tube: points(x,y,z)를 잇는 둥근 관, size[0]=굵기. points 는 pos 를 원점으로 한 mm 좌표
  */
 export interface ModelPart {
-  shape: 'box' | 'cylinder' | 'sphere'
+  shape: 'box' | 'cylinder' | 'sphere' | 'capsule' | 'torus' | 'lathe' | 'extrude' | 'tube'
   size: [number, number, number]
   pos: [number, number, number]
   /** 부품 중심 기준 회전(도, XYZ 순) */
@@ -26,8 +29,14 @@ export interface ModelPart {
   color: string
   roughness: number
   metalness: number
-  /** 모서리 둥글림(mm). box 에만 쓴다 */
+  /** 모서리 둥글림(mm). box 와 extrude 에 쓴다 */
   radius: number
+  /** cylinder 윗면 지름 ÷ 아랫면 지름. 1 = 곧은 기둥, 0 = 원뿔 */
+  taper?: number
+  /** lathe·extrude·tube 의 점들 */
+  points?: [number, number, number][]
+  /** 점 사이를 곡선으로 잇는다 */
+  smooth?: boolean
 }
 
 export interface FurnitureKind {
