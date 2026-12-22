@@ -5,7 +5,7 @@ import './globals.css'
 export const metadata: Metadata = {
   title: '아워홈 시뮬레이터',
   description: '우리집을 3D로 걸어다니며 가구 배치를 미리 보는 앱',
-  appleWebApp: { capable: true, title: '아워홈 시뮬레이터', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: '아워홈', statusBarStyle: 'black-translucent' },
   // 탭 아이콘은 app/favicon.ico가 자동으로 연결된다
   icons: { apple: '/apple-touch-icon.png' },
   // 사적인 공간 정보라 검색엔진에 노출하지 않는다
