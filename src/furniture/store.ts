@@ -275,6 +275,8 @@ export const furniture = {
 
   /** 걷는 중이면 눈앞에(앞면이 나를 보게), 조감도면 화면 가운데에 놓는다 */
   add(kind: string, mode: ViewMode): boolean {
+    // 같은 가구는 하나만 놓는다
+    if (state.items.some((p) => p.kind === kind)) return false
     if (mode !== 'walk') return place(kind, live.tx, live.tz, 0)
     // 벽 너머에 놓이지 않도록 벽 앞까지만 내밀고, 내가 볼 수 있는 자리에서만 찾는다
     const fx = -Math.sin(live.yaw)
@@ -314,11 +316,6 @@ export const furniture = {
   rotateBy(id: string, delta: number) {
     const p = find(id)
     if (p) furniture.turn(id, p.rot + delta)
-  },
-
-  duplicate(id: string): boolean {
-    const p = find(id)
-    return !!p && place(p.kind, p.x + 0.3, p.z + 0.3, p.rot)
   },
 
   remove(id: string) {

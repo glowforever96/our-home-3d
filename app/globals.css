@@ -555,6 +555,16 @@ button:focus-visible {
   background: var(--kbd);
 }
 
+.cat-list button:disabled {
+  cursor: default;
+  background: transparent;
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cat-list button:disabled .cat-name {
+  opacity: 0.55;
+}
+
 .cat-name {
   display: flex;
   flex-wrap: wrap;
@@ -616,7 +626,7 @@ button:focus-visible {
   .selbar button:hover {
     background: var(--kbd);
   }
-  .cat-list button:hover {
+  .cat-list button:not(:disabled):hover {
     outline: 1px solid var(--muted);
   }
 }

@@ -16,7 +16,7 @@ const dims = (size: [number, number, number]) => `${size.map((v) => Math.round(v
 /** 가구 목록 창: 만들어 둔 가구를 골라 집 안에 꺼내 놓는다 */
 function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   const { items } = useFurniture()
-  const placed = (id: string) => items.filter((p) => p.kind === id).length
+  const placed = (id: string) => items.some((p) => p.kind === id)
   // .dock 은 transform 으로 자리를 잡아서, 그 안에 두면 화면 전체를 덮지 못한다
   return createPortal(
     <div className="af-scrim" role="dialog" aria-modal aria-label="가구 목록" onClick={onClose}>
@@ -26,12 +26,13 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
           <p className="af-lead">아직 등록된 가구가 없습니다. 위쪽의 가구 추가로 만들어 주세요.</p>
         ) : (
           <>
-            <p className="af-lead">놓을 가구를 고르세요. 치수는 폭 × 깊이 × 높이입니다. 이미 놓은 가구도 하나 더 놓을 수 있습니다.</p>
+            <p className="af-lead">놓을 가구를 고르세요. 치수는 폭 × 깊이 × 높이입니다. 이미 놓은 가구는 다시 놓을 수 없습니다.</p>
             <ul className="cat-list">
               {CATALOG.map((k) => (
                 <li key={k.id}>
                   <button
                     type="button"
+                    disabled={placed(k.id)}
                     onClick={() => {
                       // 놓을 자리가 없으면 목록을 닫아야 아래쪽 안내가 보인다
                       furniture.add(k.id, mode)
@@ -42,8 +43,8 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
                       <span>{k.name}</span>
                       <small>({dims(k.size)})</small>
                     </span>
-                    <span className="cat-state" data-placed={placed(k.id) > 0 || undefined}>
-                      {placed(k.id) > 1 ? `배치됨 ${placed(k.id)}개` : placed(k.id) === 1 ? '배치됨' : '미배치'}
+                    <span className="cat-state" data-placed={placed(k.id) || undefined}>
+                      {placed(k.id) ? '배치됨' : '미배치'}
                     </span>
                   </button>
                 </li>
@@ -112,7 +113,6 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           <button onClick={() => furniture.rotateBy(sel.id, -Math.PI / 2)}>
             90°{!touch && <Kbd>R</Kbd>}
           </button>
-          <button onClick={() => furniture.duplicate(sel.id)}>복제</button>
           <button onClick={() => furniture.remove(sel.id)}>
             삭제{!touch && <Kbd>Del</Kbd>}
           </button>
