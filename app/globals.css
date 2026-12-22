@@ -417,6 +417,7 @@ button:focus-visible {
 }
 
 .dock-row {
+  position: relative;
   display: flex;
   gap: 8px;
 }
@@ -452,7 +453,11 @@ button:focus-visible {
   margin-left: 4px;
 }
 
+/* 줄 밖 오른쪽에 떠서, 나타나고 사라져도 버튼이 밀리지 않는다 */
 .sync {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 0;
   display: flex;
   align-items: center;
   height: 32px;
@@ -461,8 +466,19 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.sync[data-sync='saved'] {
+  animation: sync-out 0.4s 2s forwards;
+}
+
 .sync[data-sync='error'] {
   color: #ffb4a6;
+}
+
+@keyframes sync-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 .dock-btn {

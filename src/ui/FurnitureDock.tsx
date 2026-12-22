@@ -7,12 +7,16 @@ import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
 
 const STEP = Math.PI / 12 // 15°
-const SYNC = { loading: '불러오는 중…', saving: '저장 중…', saved: '저장됨', error: '저장 실패 · 이 기기에만 있음' } as const
+const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
 
 /** 아래쪽 가운데: 시점 전환, 가구 추가, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
   const { items, selected, note, sync } = useFurniture()
   const [open, setOpen] = useState(false)
+  // 저장 표시는 이 화면에서 뭔가 바꾼 뒤에만. 처음 불러온 직후의 '저장됨'은 알릴 것이 없다
+  const [changed, setChanged] = useState(false)
+  if (sync === 'saving' && !changed) setChanged(true)
+  const showSync = sync === 'saving' || sync === 'error' || (sync === 'saved' && changed)
 
   // "자리 없음" 안내는 잠깐만
   useEffect(() => {
@@ -94,13 +98,20 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           </button>
           {!touch && <Kbd>V</Kbd>}
         </div>
-        <span className="chip sync" data-sync={sync} role="status">
-          {SYNC[sync]}
-        </span>
         <button className="chip dock-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? '닫기' : '가구 추가'}
           {!touch && <Kbd>F</Kbd>}
         </button>
+        {showSync && (
+          <span
+            className="chip sync"
+            data-sync={sync}
+            role="status"
+            title={sync === 'error' ? '서버에 저장하지 못해 이 기기에만 있어요. 계속 다시 시도합니다' : undefined}
+          >
+            {SYNC[sync]}
+          </span>
+        )}
       </div>
     </div>
   )
