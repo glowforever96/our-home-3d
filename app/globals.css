@@ -639,6 +639,10 @@ button:focus-visible {
   line-height: 1.5;
 }
 
+.af-gate {
+  width: min(340px, 100%);
+}
+
 .af-sheet h2,
 .af-sheet h3,
 .af-sheet p {

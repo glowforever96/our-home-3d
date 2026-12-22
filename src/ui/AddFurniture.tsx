@@ -22,7 +22,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const fallback = res.status === 413 ? '캡처 용량이 너무 큽니다. 장수를 줄여 주세요.' : `요청에 실패했습니다(${res.status}).`
-    throw Object.assign(new Error(body.error ?? fallback), { missing: body.missing as Missing | undefined })
+    throw Object.assign(new Error(body.error ?? fallback), { missing: body.missing as Missing | undefined, status: res.status })
   }
   return body as T
 }
@@ -130,6 +130,20 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
     }
   }
 
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await call('/api/auth', post({ password }))
+      setPassword('')
+      setEditor(true)
+    } catch (err) {
+      setError((err as Error).message)
+    }
+    setBusy(false)
+  }
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (shots.reduce((n, s) => n + s.data.length, 0) > MAX_TOTAL) {
@@ -139,10 +153,6 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      if (!editor) {
-        await call('/api/auth', post({ password }))
-        setEditor(true)
-      }
       const r = await call<{ kind: FurnitureKind; source: string }>(
         '/api/kinds',
         post({ shots: shots.map(({ role, data }) => ({ role, mediaType: 'image/jpeg', data })) }),
@@ -152,7 +162,9 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
       furniture.add(r.kind.id, mode)
       onClose()
     } catch (err) {
-      const e2 = err as Error & { missing?: Missing }
+      const e2 = err as Error & { missing?: Missing; status?: number }
+      // 인증이 풀렸으면 비밀번호부터 다시 받는다 (올린 캡처는 그대로 둔다)
+      if (e2.status === 401) setEditor(false)
       setError(e2.message)
       if (e2.missing) setMissing(e2.missing)
       setBusy(false)
@@ -162,6 +174,46 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   const dim = shots.filter((s) => s.role === 'dim')
   const look = shots.filter((s) => s.role === 'look')
   const remove = (shot: Shot) => setShots((s) => s.filter((x) => x !== shot))
+
+  // 인증이 끝나야 캡처 화면으로 넘어간다
+  if (!editor) {
+    return (
+      <div className="af-scrim" role="dialog" aria-modal aria-label="가구 추가">
+        <form className="af-sheet af-gate chip" onSubmit={login}>
+          <h2>가구 추가</h2>
+          <p className="af-lead">
+            순용선영 가족만 가구등록이 가능합니다.
+            <br />
+            비밀번호를 입력해주세요.
+          </p>
+          <label className="af-pw">
+            비밀번호
+            <input
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              disabled={busy || editor === null}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && (
+            <p className="af-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="af-row">
+            <button type="button" className="af-btn" onClick={onClose} disabled={busy}>
+              취소
+            </button>
+            <button className="af-btn af-primary" disabled={busy || editor === null || !password}>
+              {busy ? '확인 중…' : '확인'}
+            </button>
+          </div>
+        </form>
+      </div>
+    )
+  }
 
   return (
     <div className="af-scrim" role="dialog" aria-modal aria-label="가구 추가">
@@ -190,12 +242,6 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
           onAdd={(f) => add('look', f)}
           onRemove={remove}
         />
-        {editor === false && (
-          <label className="af-pw">
-            비밀번호
-            <input type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-        )}
         {error && (
           <p className="af-error" role="alert">
             {error}
@@ -206,7 +252,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
           <button type="button" className="af-btn" onClick={onClose} disabled={busy}>
             취소
           </button>
-          <button className="af-btn af-primary" disabled={busy || editor === null || dim.length === 0 || look.length === 0 || (!editor && !password)}>
+          <button className="af-btn af-primary" disabled={busy || dim.length === 0 || look.length === 0}>
             {busy ? '만드는 중…' : '모델 만들기'}
           </button>
         </div>
@@ -215,7 +261,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   )
 }
 
-/** 상단의 "가구 추가": 상품 캡처로 새 가구를 만든다. 만들 때 비밀번호가 필요하다 */
+/** 상단의 "가구 추가": 상품 캡처로 새 가구를 만든다. 비밀번호를 먼저 확인하고, 통과해야 캡처를 올릴 수 있다 */
 export function AddFurniture({ mode }: { mode: ViewMode }) {
   const [open, setOpen] = useState(false)
   return (
