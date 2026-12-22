@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import 'galmuri/dist/galmuri.css'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#1f1d1a',
+  themeColor: '#18181b',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

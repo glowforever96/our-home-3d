@@ -5,6 +5,7 @@ import { buildHouse } from './house/build'
 import { roomAt, type Room } from './house/plan'
 import { HouseScene } from './scene/HouseScene'
 import { live } from './scene/store'
+import { Controls, Kbd } from './ui/Controls'
 import { Joystick } from './ui/Joystick'
 import { MiniMap } from './ui/MiniMap'
 
@@ -30,6 +31,15 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
+  // M 키로 평면도 여닫기
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) setMapOpen((v) => !v)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+
   const goTo = (r: Room) => {
     live.x = r.spot[0] / 1000
     live.z = r.spot[1] / 1000
@@ -39,24 +49,29 @@ export default function App() {
   }
 
   return (
-    <main className="app">
+    <main className="app" data-map={mapOpen || undefined}>
       <HouseScene model={model} mode="walk" quality="high" />
 
-      <header className="topbar">
-        <div className="title">
-          <span>{roomName}</span>
-        </div>
-      </header>
+      <div key={roomName} className="chip title">
+        {roomName}
+      </div>
 
-      <aside className={mapOpen ? 'map-panel' : 'map-panel closed'}>
-        <button className="map-toggle" onClick={() => setMapOpen((v) => !v)} aria-expanded={mapOpen}>
-          {mapOpen ? '평면도 접기' : '평면도'}
+      <Controls touch={touch} />
+
+      <aside className={mapOpen ? 'chip map-panel' : 'map-panel'}>
+        <button className={mapOpen ? 'map-toggle' : 'chip map-toggle'} onClick={() => setMapOpen((v) => !v)} aria-expanded={mapOpen}>
+          {mapOpen ? '접기' : '평면도'}
+          {!touch && <Kbd>M</Kbd>}
         </button>
-        {mapOpen && <MiniMap wallRects={model.wallRects} showMe onPick={goTo} />}
+        {mapOpen && (
+          <>
+            <MiniMap wallRects={model.wallRects} showMe onPick={goTo} />
+            <p className="map-note">방 이름을 누르면 그 방으로 이동</p>
+          </>
+        )}
       </aside>
 
       {touch && <Joystick />}
-      {!touch && <p className="hint">W A S D 이동 · 드래그로 둘러보기 · ← → 회전 · Shift 빠르게</p>}
     </main>
   )
 }

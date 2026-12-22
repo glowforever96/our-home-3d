@@ -1,11 +1,19 @@
+/*
+ * 화면의 주인공은 3D라서 UI는 작고 반투명한 칩 몇 개만 둔다.
+ * 갈무리는 비트맵 글꼴이라 Galmuri11은 12px에서 가장 또렷하다.
+ */
 :root {
-  --ink: #1f1d1a;
-  --panel: rgba(31, 29, 26, 0.72);
-  --line: rgba(255, 255, 255, 0.14);
-  --text: #f4f1ea;
-  --muted: #bdb7aa;
+  --bg: #18181b;
+  --chip: rgba(24, 24, 27, 0.55);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #fafafa;
+  --muted: rgba(250, 250, 250, 0.72);
+  --kbd: rgba(255, 255, 255, 0.16);
   --accent: #e85430;
-  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+
+  font-family: 'Galmuri11', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-size: 12px;
+  line-height: 1;
 }
 
 * {
@@ -17,7 +25,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--ink);
+  background: var(--bg);
   color: var(--text);
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -34,8 +42,38 @@ button {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+/* ── 공통: 칩, 키캡 */
+.chip {
+  background: var(--chip);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--kbd);
+  transition:
+    background-color 0.08s,
+    color 0.08s;
+}
+
+.kbd[data-on] {
+  color: var(--bg);
+  background: var(--text);
 }
 
 .loading {
@@ -61,174 +99,131 @@ button:focus-visible {
   cursor: grabbing;
 }
 
-/* ── 상단 바 */
-.topbar {
+/* ── 지금 있는 방 (왼쪽 위) */
+.title {
   position: absolute;
   top: calc(12px + env(safe-area-inset-top));
   left: calc(12px + env(safe-area-inset-left));
   display: flex;
   align-items: center;
-  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
   pointer-events: none;
 }
 
-.topbar > * {
-  pointer-events: auto;
-}
-
-.title {
+/* ── 조작법 (위쪽 가운데) */
+.controls {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  align-items: center;
+  min-height: 32px;
 }
 
-.title strong {
-  font-size: 15px;
-  letter-spacing: -0.01em;
-}
-
-.title span {
-  font-size: 13px;
-  color: var(--muted);
-  min-width: 3.5em;
-}
-
-.seg {
-  display: flex;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.seg button {
-  padding: 7px 12px;
-  border-radius: 9px;
-  font-size: 13px;
+.controls > button.chip {
+  height: 32px;
+  padding: 0 10px;
   color: var(--muted);
 }
 
-.seg button[aria-selected='true'],
-.seg button[aria-checked='true'] {
-  background: var(--text);
-  color: var(--ink);
-  font-weight: 600;
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0 4px 0 10px;
+  list-style: none;
+  white-space: nowrap;
+  color: var(--muted);
 }
 
-/* ── 평면도 */
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.legend .kbd:last-of-type {
+  margin-right: 4px;
+}
+
+.controls-close {
+  width: 28px;
+  height: 30px;
+  color: var(--muted);
+}
+
+/* ── 평면도 (오른쪽 위) */
 .map-panel {
   position: absolute;
   top: calc(12px + env(safe-area-inset-top));
   right: calc(12px + env(safe-area-inset-right));
-  width: min(300px, 44vw);
-  padding: 8px;
-  border-radius: 14px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  z-index: 1;
 }
 
-.map-panel.closed {
-  width: auto;
-  padding: 3px;
+.map-panel.chip {
+  width: min(300px, 44vw);
+  padding: 0 8px 8px;
 }
 
 .map-toggle {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
   margin-left: auto;
-  padding: 5px 9px;
-  font-size: 12px;
+  padding: 0 4px;
   color: var(--muted);
+}
+
+.map-toggle.chip {
+  padding: 0 6px 0 10px;
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .controls-close:hover,
+  .controls > button.chip:hover,
+  .map-toggle:hover {
+    color: var(--text);
+  }
 }
 
 .minimap {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .minimap .room {
   font-size: 520px;
-  font-weight: 600;
-  fill: #3b3a38;
+  fill: #27272a;
   text-anchor: middle;
   dominant-baseline: middle;
   cursor: pointer;
 }
 
 .minimap .room.small {
-  font-size: 360px;
+  font-size: 330px;
 }
 
-/* ── 방 이동 */
-.rooms {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex;
-  gap: 6px;
-  padding: 0 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  justify-content: safe center;
-}
-
-.rooms::-webkit-scrollbar {
-  display: none;
-}
-
-.rooms button {
-  flex: none;
-  padding: 9px 13px;
-  border-radius: 999px;
-  font-size: 13px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.rooms button.on {
-  background: var(--accent);
-  border-color: transparent;
-  font-weight: 600;
-}
-
-.hint {
-  position: absolute;
-  left: 50%;
-  bottom: calc(62px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 12px;
+.map-note {
+  margin: 8px 2px 0;
   color: var(--muted);
-  background: rgba(31, 29, 26, 0.5);
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 /* ── 조이스틱 */
 .joystick {
   position: absolute;
   left: calc(22px + env(safe-area-inset-left));
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(40px + env(safe-area-inset-bottom));
   width: 116px;
   height: 116px;
   border-radius: 50%;
-  background: rgba(31, 29, 26, 0.4);
+  background: rgba(24, 24, 27, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.28);
   display: grid;
   place-items: center;
@@ -239,18 +234,23 @@ button:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: rgba(244, 241, 234, 0.9);
+  background: rgba(250, 250, 250, 0.9);
   pointer-events: none;
 }
 
-@media (max-width: 640px) {
-  .map-panel {
-    width: min(210px, 46vw);
+/* 좁은 화면: 조작법을 둘째 줄로 내린다 */
+@media (max-width: 760px) {
+  .controls {
+    top: calc(52px + env(safe-area-inset-top));
   }
-  .title span {
-    display: none;
+  .map-panel.chip {
+    width: min(230px, 62vw);
   }
-  .hint {
+}
+
+/* 평면도를 펼치면 자리가 겹치는 폭에서는 조작법을 잠시 숨긴다 */
+@media (max-width: 1160px) {
+  .app[data-map] .controls {
     display: none;
   }
 }
