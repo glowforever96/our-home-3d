@@ -16,8 +16,13 @@ export interface Placed {
 
 interface State {
   items: Placed[]
+  /** 지금 만지고 있는 가구. 고른 동안은 벽·가구와 겹쳐도 되고, "배치"할 때 한 번에 정리한다 */
   selected: string | null
+  /** 잠깐 띄우는 안내 */
+  note: string | null
 }
+
+type Pose = Pick<Placed, 'x' | 'z' | 'rot'>
 
 const KEY = 'our-home-3d:furniture'
 
@@ -33,7 +38,9 @@ function load(): Placed[] {
   }
 }
 
-let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null }
+let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null }
+/** 고르기 직전의 자세 — 취소하거나 놓을 자리가 없을 때 되돌아갈 곳 */
+let back: Pose | null = null
 const subs = new Set<() => void>()
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -101,15 +108,56 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 let seq = 0
 const newId = () => `f${Date.now().toString(36)}${seq++}`
 
+/**
+ * 겹친 가구를 "튕겨낼" 자리: 지금 자세 그대로 놓을 수 있는 가장 가까운 곳.
+ * 벽을 넘어 옆방으로 튀지 않게 같은 방 안에서만 찾는다(집 밖이나 벽 속에 있을 때만 아무 방이나).
+ */
+function freeSpot(p: Placed): [number, number] | null {
+  const ok = okFor(p.id)
+  const room = roomAt(p.x * 1000, p.z * 1000)
+  return nearestFree(footprint(p), room ? (b) => ok(b) && roomAt(b.x * 1000, b.z * 1000) === room : ok, 3)
+}
+
+const say = (note: string | null) => {
+  if (note !== state.note) set({ ...state, note })
+}
+
+/** 고른 가구를 배치로 확정: 겹쳐 있으면 가까운 빈 자리로 튕겨낸다. 그런 자리가 없으면 false */
+function commit(): boolean {
+  const p = find(state.selected)
+  if (!p) return true
+  const spot = freeSpot(p)
+  if (spot && (spot[0] !== p.x || spot[1] !== p.z)) patch(p.id, { x: spot[0], z: spot[1] })
+  return !!spot
+}
+
+/** 다른 가구로 넘어갈 때: 배치가 안 되면 겹친 채로 두지 않고 고르기 전 자세로 되돌린다 */
+function commitOrRevert() {
+  if (commit() || !state.selected || !back) return
+  patch(state.selected, back)
+  say('놓을 자리가 없어 원래대로 돌렸어요')
+}
+
+function choose(id: string | null) {
+  const p = find(id)
+  back = p ? { x: p.x, z: p.z, rot: p.rot } : null
+  set({ ...state, selected: p ? p.id : null })
+}
+
 /** 가까운 빈 자리에 놓는다. seen 을 주면 그 지점에서 벽에 가리지 않는 자리만. 자리가 없으면 false */
 function place(kind: string, x: number, z: number, rot: number, seen?: [number, number]): boolean {
+  commitOrRevert()
   const p: Placed = { id: newId(), kind, x, z, rot }
   const free = okFor(null)
   const ok = seen ? (b: Box2) => free(b) && sightClip(seen[0], seen[1], b.x, b.z, wallRects) === 1 : free
   const spot = nearestFree(footprint(p), ok, seen ? 3 : 5)
-  if (!spot) return false
+  if (!spot) {
+    say('근처에 놓을 자리가 없어요')
+    return false
+  }
   ;[p.x, p.z] = spot
-  set({ items: [...state.items, p], selected: p.id })
+  set({ ...state, items: [...state.items, p] })
+  choose(p.id)
   return true
 }
 
@@ -117,9 +165,27 @@ export const furniture = {
   get,
   boxes: () => state.items.map(footprint),
 
-  select(id: string | null) {
-    if (id !== state.selected) set({ ...state, selected: id })
+  /** 다른 가구를 고른다. 고르고 있던 가구는 그 자리에 배치된다 */
+  select(id: string) {
+    if (id === state.selected) return
+    commitOrRevert()
+    choose(id)
   },
+
+  /** 배치: 자리를 확정하고 선택을 푼다. 놓을 자리가 없으면 고른 채로 두고 알려 준다 */
+  place() {
+    if (commit()) choose(null)
+    else say('여기에는 놓을 자리가 없어요. 옮기거나 돌려 보세요')
+  },
+
+  /** 고른 뒤 바꾼 것을 버리고 원래 자세로 */
+  cancel() {
+    const id = state.selected
+    if (id && back) patch(id, back)
+    choose(null)
+  },
+
+  clearNote: () => say(null),
 
   /** 걷는 중이면 눈앞에(앞면이 나를 보게), 조감도면 화면 가운데에 놓는다 */
   add(kind: string, mode: ViewMode): boolean {
@@ -131,27 +197,37 @@ export const furniture = {
     return place(kind, live.x + fx * d, live.z + fz * d, wrap(live.yaw), [live.x, live.z])
   },
 
-  /** 끌어서 옮기기: 막히면 벽·가구에 붙어 미끄러진다 */
+  /**
+   * 끌어서 옮기기: 막히면 벽·가구에 붙어 미끄러진다.
+   * 이미 겹쳐 있는 동안(돌리다 벽에 걸친 경우)은 막지 않고 커서를 그대로 따라온다 — 빠져나오면 다시 붙어 미끄러진다.
+   */
   moveTo(id: string, tx: number, tz: number) {
     const p = find(id)
     if (!p) return
-    const [x, z] = slide(footprint(p), tx, tz, okFor(id))
+    const ok = okFor(id)
+    const box = footprint(p)
+    const [x, z] = ok(box) ? slide(box, tx, tz, ok) : [tx, tz]
     if (x !== p.x || z !== p.z) patch(id, { x, z })
   },
 
-  /** 돌리기: 그 자리에서 안 되면 살짝 비켜서라도 돌린다. 그래도 안 되면 그대로 둔다 */
-  rotateTo(id: string, rot: number) {
+  /** 지금 자리·자세가 벽이나 다른 가구와 겹치지 않는지 */
+  fits(p: Placed) {
+    return okFor(p.id)(footprint(p))
+  },
+
+  /**
+   * 돌리기: 제자리에서 그냥 돈다(벽과 겹쳐도 됨).
+   * 좁은 방에서는 돌리는 도중 모서리가 벽에 걸리기 마련이라, 겹침은 배치할 때 한 번만 푼다.
+   */
+  turn(id: string, rot: number) {
     const p = find(id)
-    if (!p) return
     rot = wrap(rot)
-    if (rot === p.rot) return
-    const spot = nearestFree(footprint({ ...p, rot }), okFor(id), 0.6)
-    if (spot) patch(id, { rot, x: spot[0], z: spot[1] })
+    if (p && rot !== p.rot) patch(id, { rot })
   },
 
   rotateBy(id: string, delta: number) {
     const p = find(id)
-    if (p) furniture.rotateTo(id, p.rot + delta)
+    if (p) furniture.turn(id, p.rot + delta)
   },
 
   duplicate(id: string): boolean {
@@ -160,6 +236,7 @@ export const furniture = {
   },
 
   remove(id: string) {
-    set({ items: state.items.filter((p) => p.id !== id), selected: state.selected === id ? null : state.selected })
+    if (state.selected === id) back = null
+    set({ ...state, items: state.items.filter((p) => p.id !== id), selected: state.selected === id ? null : state.selected })
   },
 }

@@ -8,7 +8,7 @@ import { KIND, type FurnitureKind } from '../furniture/catalog'
 import { sightClip } from '../furniture/collide'
 import { furniture, useFurniture, type Placed } from '../furniture/store'
 import { floorAt } from './Player'
-import { EYE_HEIGHT, type ViewMode } from './store'
+import { EYE_HEIGHT, live, type ViewMode } from './store'
 
 const UNIT = new THREE.BoxGeometry(1, 1, 1)
 const ACCENT = '#e85430'
@@ -43,7 +43,8 @@ const pose = (p: Placed) => ({
 /** 고른 가구 둘레의 바닥 테두리 + 앞쪽 회전 손잡이 */
 function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | null> }) {
   const camera = useThree((s) => s.camera)
-  const [w, d] = KIND[item.kind].size
+  const size = useThree((s) => s.size)
+  const [w, d, tall] = KIND[item.kind].size
   const hw = w / 2000 + 0.04
   const hd = d / 2000 + 0.04
   const t = 0.02
@@ -51,7 +52,41 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
   useFrame(() => {
     const h = handle.current
     if (h) h.scale.setScalar(Math.max(1, camera.position.distanceTo(h.getWorldPosition(tmp)) / 5))
+    // "배치" 버튼(HTML)이 가구를 가리지 않고 바로 위에 뜨도록, 화면에 비친 가구 상자의 윗변을 넘겨준다
+    const y0 = floorAt(item.x, item.z)
+    const c = Math.cos(item.rot)
+    const s = Math.sin(item.rot)
+    let x0 = Infinity
+    let x1 = -Infinity
+    let top = Infinity
+    let seen = 0
+    for (let i = 0; i < 8; i++) {
+      const lx = ((i & 1 ? 1 : -1) * w) / 2000
+      const lz = ((i & 2 ? 1 : -1) * d) / 2000
+      tmp.set(item.x + lx * c + lz * s, y0 + (i & 4 ? tall / 1000 : 0), item.z - lx * s + lz * c).project(camera)
+      // 카메라 뒤로 넘어간 모서리는 뺀다(가까이 붙어 서면 흔하다)
+      if (tmp.z < -1 || tmp.z > 1) continue
+      seen++
+      x0 = Math.min(x0, tmp.x)
+      x1 = Math.max(x1, tmp.x)
+      top = Math.min(top, -tmp.y)
+    }
+    // 모서리가 하나도 안 보이면(가구 한가운데를 코앞에서 볼 때) 화면 위쪽 가운데에 둔다
+    if (!seen) {
+      x0 = x1 = 0
+      top = -0.6
+    }
+    live.pinOn = true
+    // 화면 밖으로는 나가지 않게
+    live.pinX = Math.min(Math.max(((x0 + x1) / 4 + 0.5) * size.width, 70), size.width - 70)
+    live.pinY = Math.min(Math.max((top * 0.5 + 0.5) * size.height - 10, 96), size.height - 110)
   })
+  useEffect(
+    () => () => {
+      live.pinOn = false
+    },
+    [],
+  )
   const strip = (x: number, z: number, sx: number, sz: number) => (
     <mesh geometry={UNIT} position={[x, 0.008, z]} scale={[sx, 0.004, sz]}>
       <meshBasicMaterial color={ACCENT} toneMapped={false} />
@@ -59,6 +94,12 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
   )
   return (
     <group {...pose(item)}>
+      {/* 벽·가구와 겹치면 가구를 붉게 — 이대로 배치하면 가까운 빈 자리로 튕겨난다 */}
+      {!furniture.fits(item) && (
+        <mesh geometry={UNIT} position={[0, tall / 2000, 0]} scale={[w / 1000 + 0.02, tall / 1000 + 0.02, d / 1000 + 0.02]} renderOrder={9}>
+          <meshBasicMaterial color="#ff2d2d" toneMapped={false} transparent opacity={0.45} depthWrite={false} />
+        </mesh>
+      )}
       {strip(0, -hd, hw * 2 + t, t)}
       {strip(0, hd, hw * 2 + t, t)}
       {strip(-hw, 0, t, hd * 2 + t)}
@@ -209,7 +250,7 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       if (!p || Math.hypot(p[0] - item.x, p[1] - item.z) < 0.08) return
       const a = Math.atan2(p[0] - item.x, p[1] - item.z)
       // 15°씩 딱딱 맞추고, Shift 를 누르면 자유롭게
-      furniture.rotateTo(item.id, e.shiftKey ? a : Math.round(a / SNAP) * SNAP)
+      furniture.turn(item.id, e.shiftKey ? a : Math.round(a / SNAP) * SNAP)
     }
 
     const up = (e: PointerEvent) => {
@@ -221,7 +262,7 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       }
       if (tap?.pointer === e.pointerId) {
         // 빈 곳을 (끌지 않고) 누르면 선택 해제
-        if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) furniture.select(null)
+        if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) furniture.place()
         tap = null
       }
     }

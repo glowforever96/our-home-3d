@@ -14,6 +14,10 @@ export const live = {
   /** 조감도에서 화면 가운데가 가리키는 바닥 지점(m) */
   tx: 6.05,
   tz: 4.5,
+  /** 고른 가구 위에 띄우는 "배치" 버튼의 화면 위치(px) */
+  pinX: 0,
+  pinY: 0,
+  pinOn: false,
 }
 
 export type ViewMode = 'walk' | 'orbit'

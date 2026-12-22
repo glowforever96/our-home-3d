@@ -68,8 +68,10 @@ export function slide(cur: Box2, tx: number, tz: number, ok: Ok): [number, numbe
 export function nearestFree(b: Box2, ok: Ok, maxR: number): [number, number] | null {
   if (ok(b)) return [b.x, b.z]
   for (let r = 0.05; r <= maxR; r += 0.05) {
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8
+    // 멀어질수록 촘촘히(둘레 10cm 간격) 찾아야 좁은 빈자리를 놓치지 않는다
+    const n = Math.max(16, Math.ceil((2 * Math.PI * r) / 0.1))
+    for (let i = 0; i < n; i++) {
+      const a = (i * 2 * Math.PI) / n
       const x = b.x + Math.cos(a) * r
       const z = b.z + Math.sin(a) * r
       if (ok({ ...b, x, z })) return [x, z]

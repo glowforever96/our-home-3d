@@ -292,6 +292,30 @@ button:focus-visible {
   padding: 0 6px 0 10px;
 }
 
+/* ── 고른 가구 위에 뜨는 배치·취소 */
+.pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.pin button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+
+.pin .pin-ok {
+  color: #fff;
+  background: var(--accent);
+}
+
 .dock-note {
   display: flex;
   align-items: center;

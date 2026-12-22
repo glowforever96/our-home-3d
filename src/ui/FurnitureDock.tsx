@@ -10,16 +10,15 @@ const STEP = Math.PI / 12 // 15°
 
 /** 아래쪽 가운데: 시점 전환, 가구 추가, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
-  const { items, selected } = useFurniture()
+  const { items, selected, note } = useFurniture()
   const [open, setOpen] = useState(false)
-  const [full, setFull] = useState(false)
 
   // "자리 없음" 안내는 잠깐만
   useEffect(() => {
-    if (!full) return
-    const t = setTimeout(() => setFull(false), 2500)
+    if (!note) return
+    const t = setTimeout(furniture.clearNote, 2500)
     return () => clearTimeout(t)
-  }, [full])
+  }, [note])
   const sel = items.find((p) => p.id === selected)
 
   useEffect(() => {
@@ -30,8 +29,9 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
       else if (e.code === 'KeyF') setOpen((v) => !v)
       else if (e.code === 'Escape') {
         setOpen(false)
-        furniture.select(null)
+        furniture.cancel()
       } else if (!id) return
+      else if (e.code === 'Enter') furniture.place()
       else if (e.code === 'KeyR') furniture.rotateBy(id, e.shiftKey ? Math.PI / 2 : -Math.PI / 2)
       else if (e.code === 'Delete' || e.code === 'Backspace') furniture.remove(id)
     }
@@ -54,16 +54,16 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           <button onClick={() => furniture.rotateBy(sel.id, -Math.PI / 2)}>
             90°{!touch && <Kbd>R</Kbd>}
           </button>
-          <button onClick={() => setFull(!furniture.duplicate(sel.id))}>복제</button>
+          <button onClick={() => furniture.duplicate(sel.id)}>복제</button>
           <button onClick={() => furniture.remove(sel.id)}>
             삭제{!touch && <Kbd>Del</Kbd>}
           </button>
         </div>
       )}
 
-      {full && (
+      {note && (
         <p className="chip dock-note" role="status">
-          근처에 놓을 자리가 없어요
+          {note}
         </p>
       )}
 
@@ -73,9 +73,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
             <button
               key={k.id}
               onClick={() => {
-                const placed = furniture.add(k.id, mode)
-                setFull(!placed)
-                if (placed) setOpen(false)
+                if (furniture.add(k.id, mode)) setOpen(false)
               }}
             >
               <span>{k.name}</span>

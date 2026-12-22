@@ -10,6 +10,7 @@ import { Controls, Kbd } from './ui/Controls'
 import { FurnitureDock } from './ui/FurnitureDock'
 import { Joystick } from './ui/Joystick'
 import { MiniMap } from './ui/MiniMap'
+import { PlacePin } from './ui/PlacePin'
 
 export default function App() {
   const model = useMemo(() => {
@@ -79,6 +80,7 @@ export default function App() {
         )}
       </aside>
 
+      <PlacePin />
       <FurnitureDock mode={mode} onMode={setMode} touch={touch} />
 
       {touch && mode === 'walk' && <Joystick />}
