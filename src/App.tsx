@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { setBlockers } from './furniture/store'
+import { setBlockers, useFurniture } from './furniture/store'
 import { buildHouse } from './house/build'
 import { roomAt, type Room } from './house/plan'
 import { HouseScene } from './scene/HouseScene'
@@ -11,6 +11,7 @@ import { Controls, Kbd } from './ui/Controls'
 import { FurnitureDock } from './ui/FurnitureDock'
 import { Joystick } from './ui/Joystick'
 import { MiniMap } from './ui/MiniMap'
+import { PasswordGate } from './ui/PasswordGate'
 import { PlacePin } from './ui/PlacePin'
 
 export default function App({ onReady }: { onReady?: () => void }) {
@@ -23,6 +24,10 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const [roomName, setRoomName] = useState('현관')
   const [mapOpen, setMapOpen] = useState(false)
   const [touch, setTouch] = useState(false)
+  // 들어올 때: 가족은 비밀번호, 아니면 구경하기. 이미 인증된 기기는 묻지 않는다
+  const { editor, known } = useFurniture()
+  const [ready, setReady] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
 
   useEffect(() => {
     setTouch(window.matchMedia('(pointer: coarse)').matches)
@@ -61,7 +66,16 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   return (
     <main className="app" data-map={mapOpen || undefined}>
-      <HouseScene model={model} mode={mode} quality="high" onReady={onReady} />
+      <HouseScene
+        model={model}
+        mode={mode}
+        quality="high"
+        onReady={() => {
+          // 로딩 화면이 사라진 뒤에 비밀번호 창을 띄운다
+          setTimeout(() => setReady(true), 600)
+          onReady?.()
+        }}
+      />
 
       <div className="top-left">
         <div key={mode === 'walk' ? roomName : mode} className="chip title">
@@ -89,6 +103,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
       <FurnitureDock mode={mode} onMode={setMode} touch={touch} />
 
       {touch && mode === 'walk' && <Joystick />}
+
+      {ready && known && !editor && !browsing && <PasswordGate onBrowse={() => setBrowsing(true)} />}
     </main>
   )
 }

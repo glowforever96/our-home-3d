@@ -25,6 +25,8 @@ interface State {
   sync: Sync
   /** 비밀번호를 넣은 기기인지. 아니면 구경만 한다(고르기·놓기·지우기 불가, 서버에 저장하지 않음) */
   editor: boolean
+  /** 위 값을 서버에 확인했는지 */
+  known: boolean
 }
 
 export type Sync = 'loading' | 'saved' | 'saving' | 'error'
@@ -49,7 +51,7 @@ function load(): Placed[] {
   }
 }
 
-let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null, sync: 'loading', editor: false }
+let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null, sync: 'loading', editor: false, known: false }
 /** 고르기 직전의 자세 — 취소하거나 놓을 자리가 없을 때 되돌아갈 곳 */
 let back: Pose | null = null
 const subs = new Set<() => void>()
@@ -165,7 +167,7 @@ async function pull() {
     const res = await loadLayout()
     loaded = true
     const editor = auth.editor === true
-    if (editor !== state.editor) set({ ...state, editor })
+    set({ ...state, editor, known: true })
     // 구경하는 기기는 서버의 배치만 본다(이 기기에 남아 있던 배치는 쓰지 않는다)
     if (res.rev > 0 || !editor) adopt(valid(res.items), res.rev)
     // 서버가 비어 있으면 이 기기에 있던 배치를 올린다
@@ -173,6 +175,7 @@ async function pull() {
     if (editor && !state.selected && state.items !== pushed) void push()
     else mark('saved')
   } catch {
+    set({ ...state, known: true })
     mark('error')
   }
 }
@@ -286,6 +289,8 @@ export const furniture = {
   },
 
   clearNote: () => say(null),
+  /** 아래쪽에 잠깐 띄우는 안내 */
+  say,
 
   /** 걷는 중이면 눈앞에(앞면이 나를 보게), 조감도면 화면 가운데에 놓는다 */
   add(kind: string, mode: ViewMode): boolean {

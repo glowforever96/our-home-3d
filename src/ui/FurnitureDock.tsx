@@ -6,7 +6,6 @@ import { CATALOG, KIND } from '../furniture/catalog'
 import { furniture, useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
-import { PasswordGate } from './PasswordGate'
 
 const STEP = Math.PI / 12 // 15°
 const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
@@ -80,13 +79,15 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
     return () => clearTimeout(t)
   }, [note])
   const sel = items.find((p) => p.id === selected)
+  // 구경하는 사람에게는 목록을 열지 않는다
+  const toggle = () => (furniture.get().editor ? setOpen((v) => !v) : furniture.say('가구 목록은 가족만 볼 수 있어요'))
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target instanceof HTMLInputElement) return
       const id = furniture.get().selected
       if (e.code === 'KeyV') onMode(mode === 'walk' ? 'orbit' : 'walk')
-      else if (e.code === 'KeyF') setOpen((v) => !v)
+      else if (e.code === 'KeyF') toggle()
       else if (e.code === 'Escape') {
         setOpen(false)
         furniture.cancel()
@@ -126,12 +127,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
         </p>
       )}
 
-      {open &&
-        (editor ? (
-          <CatalogDialog mode={mode} onClose={() => setOpen(false)} />
-        ) : (
-          <PasswordGate title="가구 목록" what="가구 배치가" onClose={() => setOpen(false)} />
-        ))}
+      {open && editor && <CatalogDialog mode={mode} onClose={() => setOpen(false)} />}
 
       <div className="dock-row">
         <div className="chip seg" role="group" aria-label="시점">
@@ -143,7 +139,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           </button>
           {!touch && <Kbd>V</Kbd>}
         </div>
-        <button className="chip dock-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button className="chip dock-btn" onClick={toggle} aria-expanded={open && editor}>
           가구 목록
           {!touch && <Kbd>F</Kbd>}
         </button>

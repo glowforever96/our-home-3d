@@ -4,8 +4,11 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { furniture } from '../furniture/store'
 
-/** 편집 비밀번호 창. 맞으면 이 기기가 편집할 수 있게 되고(쿠키 90일) onClose 없이 호출한 쪽 화면이 이어진다 */
-export function PasswordGate({ title, what, onClose }: { title: string; what: string; onClose: () => void }) {
+/**
+ * 앱에 들어올 때 뜨는 비밀번호 창. 맞으면 이 기기가 편집할 수 있게 된다(쿠키 90일).
+ * 구경하기를 누르면 비밀번호 없이 집만 둘러본다.
+ */
+export function PasswordGate({ onBrowse }: { onBrowse: () => void }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -26,13 +29,13 @@ export function PasswordGate({ title, what, onClose }: { title: string; what: st
   }
 
   return createPortal(
-    <div className="af-scrim" role="dialog" aria-modal aria-label={title}>
+    <div className="af-scrim" role="dialog" aria-modal aria-label="비밀번호 입력">
       <form className="af-sheet af-gate chip" onSubmit={login}>
-        <h2>{title}</h2>
+        <h2>아워홈 3D 시뮬레이터</h2>
         <p className="af-lead">
-          순용선영 가족만 {what} 가능합니다.
+          순용선영 가족은 비밀번호를 입력해주세요.
           <br />
-          비밀번호를 입력해주세요.
+          구경만 하시려면 구경하기를 눌러주세요.
         </p>
         <label className="af-pw">
           비밀번호
@@ -44,8 +47,8 @@ export function PasswordGate({ title, what, onClose }: { title: string; what: st
           </p>
         )}
         <div className="af-row">
-          <button type="button" className="af-btn" onClick={onClose} disabled={busy}>
-            취소
+          <button type="button" className="af-btn" onClick={onBrowse} disabled={busy}>
+            구경하기
           </button>
           <button className="af-btn af-primary" disabled={busy || !password}>
             {busy ? '확인 중…' : '확인'}

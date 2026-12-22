@@ -3,7 +3,6 @@
 import { useRef, useState } from 'react'
 import { addCustomKind, type FurnitureKind } from '../furniture/catalog'
 import { furniture, useFurniture } from '../furniture/store'
-import { PasswordGate } from './PasswordGate'
 import type { ViewMode } from '../scene/store'
 
 const MAX_SHOTS = 6
@@ -125,6 +124,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!editor) return
     if (shots.reduce((n, s) => n + s.data.length, 0) > MAX_TOTAL) {
       setError('캡처 용량이 너무 큽니다. 장수를 줄여 주세요.')
       return
@@ -154,8 +154,8 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   const look = shots.filter((s) => s.role === 'look')
   const remove = (shot: Shot) => setShots((s) => s.filter((x) => x !== shot))
 
-  // 인증이 끝나야 캡처 화면으로 넘어간다
-  if (!editor) return <PasswordGate title="가구 추가" what="가구등록이" onClose={onClose} />
+  // 구경하는 사람에게는 어떤 기능인지만 보여 주고, 올리기와 만들기는 막는다
+  const locked = !editor
 
   return (
     <div className="af-scrim" role="dialog" aria-modal aria-label="가구 추가">
@@ -170,7 +170,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
           shots={dim}
           missing={missing.dimensions}
           room={room}
-          busy={busy}
+          busy={busy || locked}
           onAdd={(f) => add('dim', f)}
           onRemove={remove}
         />
@@ -180,10 +180,11 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
           shots={look}
           missing={missing.appearance}
           room={room}
-          busy={busy}
+          busy={busy || locked}
           onAdd={(f) => add('look', f)}
           onRemove={remove}
         />
+        {locked && <p className="af-locked">구경 중에는 화면만 볼 수 있어요. 가구 등록은 순용선영 가족만 가능합니다.</p>}
         {error && (
           <p className="af-error" role="alert">
             {error}
@@ -192,9 +193,9 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
         {busy && <p className="af-lead">캡처를 읽고 모델을 만드는 중입니다. 1분쯤 걸립니다.</p>}
         <div className="af-row">
           <button type="button" className="af-btn" onClick={onClose} disabled={busy}>
-            취소
+            {locked ? '닫기' : '취소'}
           </button>
-          <button className="af-btn af-primary" disabled={busy || dim.length === 0 || look.length === 0}>
+          <button className="af-btn af-primary" disabled={busy || locked || dim.length === 0 || look.length === 0}>
             {busy ? '만드는 중…' : '모델 만들기'}
           </button>
         </div>
@@ -203,7 +204,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   )
 }
 
-/** 상단의 "가구 추가": 상품 캡처로 새 가구를 만든다. 비밀번호를 먼저 확인하고, 통과해야 캡처를 올릴 수 있다 */
+/** 상단의 "가구 추가": 상품 캡처로 새 가구를 만든다. 구경하는 사람에게는 창만 보여 주고 동작은 막는다 */
 export function AddFurniture({ mode }: { mode: ViewMode }) {
   const [open, setOpen] = useState(false)
   return (

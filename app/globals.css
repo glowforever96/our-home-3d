@@ -772,6 +772,13 @@ button:focus-visible {
   user-select: text;
 }
 
+.af-locked {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--kbd);
+}
+
 .af-error {
   color: #ffb4a2;
 }
