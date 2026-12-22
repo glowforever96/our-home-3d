@@ -13,12 +13,31 @@ export interface Part {
   color: string
 }
 
+/**
+ * 캡처에서 만든 모델의 부품. 좌표계는 위와 같다.
+ * box: size=[폭,높이,깊이] / cylinder: 축이 y, size=[지름,길이,지름] / sphere: size=세 방향 지름
+ */
+export interface ModelPart {
+  shape: 'box' | 'cylinder' | 'sphere'
+  size: [number, number, number]
+  pos: [number, number, number]
+  /** 부품 중심 기준 회전(도, XYZ 순) */
+  rot: [number, number, number]
+  color: string
+  roughness: number
+  metalness: number
+  /** 모서리 둥글림(mm). box 에만 쓴다 */
+  radius: number
+}
+
 export interface FurnitureKind {
   id: string
   name: string
   /** 폭 × 깊이 × 높이 */
   size: [number, number, number]
   parts: Part[]
+  /** 상품 캡처로 만든 가구는 parts 대신 이 모델을 그린다 */
+  model?: ModelPart[]
 }
 
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string): Part => ({
@@ -137,5 +156,37 @@ const kinds: FurnitureKind[] = [
   },
 ]
 
-export const CATALOG: FurnitureKind[] = kinds
+/** 시험용 기본 가구 + 캡처로 만든 가구. 캡처로 만든 것이 앞에 온다 */
+export const CATALOG: FurnitureKind[] = [...kinds]
 export const KIND: Record<string, FurnitureKind> = Object.fromEntries(kinds.map((k) => [k.id, k]))
+
+const CACHE = 'our-home-3d:kinds'
+
+/**
+ * 캡처로 만든 가구 목록을 통째로 바꿔 넣는다.
+ * 배치를 읽을 때 모르는 종류는 버리므로(store.ts 의 valid), 배치보다 먼저 불러야 한다.
+ */
+export function setCustomKinds(list: FurnitureKind[], remember = true) {
+  for (const k of CATALOG) if (k.model) delete KIND[k.id]
+  CATALOG.splice(0, CATALOG.length, ...list, ...kinds)
+  for (const k of list) KIND[k.id] = k
+  if (remember) {
+    try {
+      localStorage.setItem(CACHE, JSON.stringify(list))
+    } catch {
+      // 저장 공간이 없어도 화면은 그대로 쓴다
+    }
+  }
+}
+
+export const addCustomKind = (k: FurnitureKind) => setCustomKinds([k, ...CATALOG.filter((c) => c.model && c.id !== k.id)])
+
+// 지난번에 받아 둔 목록을 먼저 넣어 둔다 → 서버 응답 전에도 이 기기에 저장된 배치를 그대로 읽는다
+if (typeof window !== 'undefined') {
+  try {
+    const cached = JSON.parse(localStorage.getItem(CACHE) ?? '[]') as FurnitureKind[]
+    if (Array.isArray(cached)) setCustomKinds(cached.filter((k) => k && typeof k.id === 'string' && Array.isArray(k.model)), false)
+  } catch {
+    // 깨진 값은 무시
+  }
+}

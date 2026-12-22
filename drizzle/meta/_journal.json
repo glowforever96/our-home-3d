@@ -8,6 +8,13 @@
       "when": 1797915293952,
       "tag": "0000_faulty_blob",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797921201255,
+      "tag": "0001_messy_bishop",
+      "breakpoints": true
     }
   ]
 }

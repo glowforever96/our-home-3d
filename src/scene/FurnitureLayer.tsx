@@ -1,11 +1,12 @@
 'use client'
 
-import { memo, useEffect, useRef, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Rect } from '../house/build'
 import { KIND, type FurnitureKind } from '../furniture/catalog'
 import { sightClip } from '../furniture/collide'
+import { buildFurniture, disposeFurniture } from '../furniture/model'
 import { furniture, useFurniture, type Placed } from '../furniture/store'
 import { floorAt } from './Player'
 import { EYE_HEIGHT, live, type ViewMode } from './store'
@@ -19,6 +20,7 @@ const HANDLE_GAP = 0.34
 
 /** 임시 모델: 상자 부품 묶음. 나중에 생성된 3D 모델이 이 자리를 대신한다 */
 const Body = memo(function Body({ kind }: { kind: FurnitureKind }) {
+  if (kind.model) return <ModelBody kind={kind} />
   return (
     <>
       {kind.parts.map((p, i) => (
@@ -36,6 +38,13 @@ const Body = memo(function Body({ kind }: { kind: FurnitureKind }) {
     </>
   )
 })
+
+/** 상품 캡처로 만든 모델 */
+function ModelBody({ kind }: { kind: FurnitureKind }) {
+  const object = useMemo(() => buildFurniture(kind), [kind])
+  useEffect(() => () => disposeFurniture(object), [object])
+  return <primitive object={object} />
+}
 
 const pose = (p: Placed) => ({
   position: [p.x, floorAt(p.x, p.z), p.z] as [number, number, number],

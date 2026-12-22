@@ -3,7 +3,7 @@ import type { Rect } from '../house/build'
 import { roomAt } from '../house/plan'
 import { live, type ViewMode } from '../scene/store'
 import { loadLayout, saveLayout } from '../server/layout'
-import { KIND } from './catalog'
+import { KIND, setCustomKinds, type FurnitureKind } from './catalog'
 import { nearestFree, overlap, rectToBox, sightClip, slide, type Box2 } from './collide'
 
 /** 놓인 가구 하나. 위치는 m, rot 은 rad(three.js rotation.y) */
@@ -141,8 +141,16 @@ async function push() {
   }
 }
 
+/** 캡처로 만든 가구 목록. 배치가 이 목록의 종류를 가리키므로 배치보다 먼저 받는다 */
+async function loadKinds() {
+  const res = await fetch('/api/kinds')
+  if (!res.ok) throw new Error('가구 목록을 불러오지 못했습니다')
+  setCustomKinds(((await res.json()) as { kinds: FurnitureKind[] }).kinds)
+}
+
 async function pull() {
   try {
+    await loadKinds()
     const res = await loadLayout()
     loaded = true
     if (res.rev > 0) adopt(valid(res.items), res.rev)

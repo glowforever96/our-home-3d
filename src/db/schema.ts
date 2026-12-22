@@ -1,4 +1,5 @@
-import { integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { bigserial, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import type { ModelPart } from '../furniture/catalog'
 
 /** 놓인 가구 하나 (src/furniture/store.ts 의 Placed 와 같은 모양). 위치는 m, rot 은 rad */
 export interface PlacedRow {
@@ -18,4 +19,27 @@ export const layouts = pgTable('layouts', {
   items: jsonb().$type<PlacedRow[]>().notNull(),
   rev: integer().notNull().default(0),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})
+
+/** 상품 캡처로 만든 가구(치수 mm + 부품 모델). 배치(layouts.items)의 kind 가 이 id 를 가리킨다 */
+export const customKinds = pgTable('custom_kinds', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  w: integer().notNull(),
+  d: integer().notNull(),
+  h: integer().notNull(),
+  model: jsonb().$type<ModelPart[]>().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})
+
+/** 캡처 분석을 한 시각 — 하루 횟수 상한(과금 방어)을 세는 데 쓴다 */
+export const analysisLog = pgTable('analysis_log', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+})
+
+/** 편집 비밀번호를 틀린 시각 — 마구잡이 대입을 막는 데 쓴다 */
+export const loginFailures = pgTable('login_failures', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 })

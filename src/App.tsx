@@ -6,6 +6,7 @@ import { buildHouse } from './house/build'
 import { roomAt, type Room } from './house/plan'
 import { HouseScene } from './scene/HouseScene'
 import { live, type ViewMode } from './scene/store'
+import { AddFurniture } from './ui/AddFurniture'
 import { Controls, Kbd } from './ui/Controls'
 import { FurnitureDock } from './ui/FurnitureDock'
 import { Joystick } from './ui/Joystick'
@@ -42,6 +43,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   // M 키로 평면도 여닫기
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return
       if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) setMapOpen((v) => !v)
     }
     window.addEventListener('keydown', down)
@@ -61,8 +63,11 @@ export default function App({ onReady }: { onReady?: () => void }) {
     <main className="app" data-map={mapOpen || undefined}>
       <HouseScene model={model} mode={mode} quality="high" onReady={onReady} />
 
-      <div key={mode === 'walk' ? roomName : mode} className="chip title">
-        {mode === 'walk' ? roomName : '조감도'}
+      <div className="top-left">
+        <div key={mode === 'walk' ? roomName : mode} className="chip title">
+          {mode === 'walk' ? roomName : '조감도'}
+        </div>
+        <AddFurniture mode={mode} />
       </div>
 
       {!touch && <Controls mode={mode} />}

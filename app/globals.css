@@ -264,11 +264,21 @@ button:focus-visible {
   cursor: grabbing;
 }
 
-/* ── 지금 있는 방 (왼쪽 위) */
-.title {
+/* ── 지금 있는 방 + 가구 추가 (왼쪽 위) */
+.top-left {
   position: absolute;
   top: calc(12px + env(safe-area-inset-top));
   left: calc(12px + env(safe-area-inset-left));
+  display: flex;
+  gap: 6px;
+}
+
+.top-btn {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.title {
   display: flex;
   align-items: center;
   height: 32px;
@@ -603,4 +613,142 @@ button:focus-visible {
   .app[data-map] .controls {
     display: none;
   }
+}
+
+/* ── 가구 추가 창 (캡처 올리기 + 비밀번호) */
+.af-scrim {
+  /* 버튼 옆(.top-left 안)에 그려지므로 화면 전체를 기준으로 잡는다 */
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.af-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(460px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+  background: rgba(24, 24, 27, 0.92);
+  line-height: 1.5;
+}
+
+.af-sheet h2,
+.af-sheet h3,
+.af-sheet p {
+  margin: 0;
+  font-size: inherit;
+  font-weight: normal;
+}
+
+.af-lead,
+.af-zone p {
+  color: var(--muted);
+}
+
+.af-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+
+.af-zone[data-missing] {
+  border-color: #ffb4a2;
+}
+
+.af-must {
+  margin-left: 4px;
+  color: var(--accent);
+}
+
+.af-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.af-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--kbd);
+}
+
+.af-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.af-thumb span {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  line-height: 16px;
+}
+
+.af-plus {
+  color: var(--muted);
+}
+
+.af-pw {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.af-pw input {
+  flex: 1;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.af-error {
+  color: #ffb4a2;
+}
+
+.af-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.af-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--kbd);
+}
+
+.af-primary {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.af-btn:disabled,
+.af-thumb:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

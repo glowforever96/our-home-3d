@@ -9,7 +9,7 @@ import { Kbd } from './Controls'
 const STEP = Math.PI / 12 // 15°
 const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
 
-/** 아래쪽 가운데: 시점 전환, 가구 추가, 고른 가구 다루기 */
+/** 아래쪽 가운데: 시점 전환, 가구 목록(시험용 기본 가구 + 캡처로 만든 가구)에서 꺼내 놓기, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
   const { items, selected, note, sync } = useFurniture()
   const [open, setOpen] = useState(false)
@@ -99,7 +99,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           {!touch && <Kbd>V</Kbd>}
         </div>
         <button className="chip dock-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? '닫기' : '가구 추가'}
+          {open ? '닫기' : '가구 목록'}
           {!touch && <Kbd>F</Kbd>}
         </button>
         {showSync && (
