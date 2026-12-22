@@ -13,6 +13,8 @@ import { EYE_HEIGHT, live, type ViewMode } from './store'
 const UNIT = new THREE.BoxGeometry(1, 1, 1)
 const ACCENT = '#e85430'
 const SNAP = Math.PI / 12 // 15°
+/** 터치로 가구를 집어 드는 데 걸리는 시간(ms) */
+const LONG_PRESS = 450
 const HANDLE_GAP = 0.34
 
 /** 임시 모델: 상자 부품 묶음. 나중에 생성된 3D 모델이 이 자리를 대신한다 */
@@ -152,12 +154,14 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
     let drag: Drag | null = null
     /** 끌기로 이어지지 않은 누름. id 는 그 자리에 있던(아직 고르지 않은) 가구 */
     let tap: { pointer: number; x: number; y: number; id: string | null } | null = null
-    /** 바로 앞의 가구 탭. 같은 가구를 곧바로 한 번 더 누르면 고른다 */
+    /** 바로 앞의 가구 클릭. 같은 가구를 곧바로 한 번 더 클릭하면 고른다(마우스) */
     let last: { id: string; x: number; y: number; at: number } | null = null
+    /** 길게 누르기 타이머(터치) */
+    let press = 0
     /** 캔버스를 누르고 있는 손가락들 */
     const held = new Set<number>()
 
-    const aim = (e: PointerEvent) => {
+    const aim = (e: { clientX: number; clientY: number }) => {
       const r = dom.getBoundingClientRect()
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
       ray.setFromCamera(ndc, camera)
@@ -193,6 +197,14 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       return o ? { id: o.userData.id as string, point: hit.point } : null
     }
 
+    /** 가구를 잡아 옮기기 시작(광선은 미리 맞춰 둔다) */
+    const grab = (item: Placed, hy: number, pointer: number) => {
+      // 걷는 중에 눈높이 근처를 잡으면 광선이 수평면과 거의 나란해져 가구가 튄다 → 끄는 면을 눈보다 충분히 낮게
+      const y = mode === 'walk' ? Math.min(hy, floorAt(item.x, item.z) + EYE_HEIGHT - 0.65) : hy
+      const p = onPlane(y)
+      drag = { kind: 'move', id: item.id, pointer, y, off: p && [item.x - p[0], item.z - p[1]] }
+    }
+
     const down = (e: PointerEvent) => {
       if (e.target !== dom || (e.pointerType === 'mouse' && e.button !== 0)) return
       held.add(e.pointerId)
@@ -203,6 +215,7 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       }
       // 두 손가락 동작(확대·이동)은 가구를 잡지 않고 카메라에 맡긴다
       if (held.size > 1) {
+        clearTimeout(press)
         tap = null
         return
       }
@@ -213,15 +226,25 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       // 고르지 않은 가구는 끌어도 잡히지 않는다(둘러보다 실수로 옮기지 않게). 두 번 눌러야 고른다
       if (!hit || !item || (hit !== 'handle' && item.id !== furniture.get().selected)) {
         tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY, id: item?.id ?? null }
+        // 터치는 길게 눌러 집어 든다. 손가락을 떼지 않고 그대로 끌면 옮겨진다
+        if (hit && item && e.pointerType !== 'mouse') {
+          const { pointerId, clientX, clientY } = e
+          const hy = hit === 'handle' ? 0 : hit.point.y
+          clearTimeout(press)
+          press = window.setTimeout(() => {
+            const it = furniture.get().items.find((p) => p.id === item.id)
+            if (tap?.pointer !== pointerId || !it) return
+            tap = null
+            furniture.select(it.id)
+            navigator.vibrate?.(10)
+            aim({ clientX, clientY })
+            grab(it, hy, pointerId)
+          }, LONG_PRESS)
+        }
         return
       }
       if (hit === 'handle') drag = { kind: 'turn', id: item.id, pointer: e.pointerId }
-      else {
-        // 걷는 중에 눈높이 근처를 잡으면 광선이 수평면과 거의 나란해져 가구가 튄다 → 끄는 면을 눈보다 충분히 낮게
-        const y = mode === 'walk' ? Math.min(hit.point.y, floorAt(item.x, item.z) + EYE_HEIGHT - 0.65) : hit.point.y
-        const p = onPlane(y)
-        drag = { kind: 'move', id: item.id, pointer: e.pointerId, y, off: p && [item.x - p[0], item.z - p[1]] }
-      }
+      else grab(item, hit.point.y, e.pointerId)
       e.stopPropagation()
       e.preventDefault()
       dom.setPointerCapture(e.pointerId)
@@ -229,6 +252,8 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
     }
 
     const move = (e: PointerEvent) => {
+      // 손가락이 움직이면 길게 누르기가 아니라 둘러보기다
+      if (tap?.pointer === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12) clearTimeout(press)
       if (!drag) {
         // 마우스를 올리면 잡을 수 있다는 표시
         if (e.pointerType === 'mouse' && e.buttons === 0 && e.target === dom) {
@@ -239,6 +264,8 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
         return
       }
       if (e.pointerId !== drag.pointer) return
+      // 길게 눌러 잡은 손가락은 카메라가 이미 따라가고 있다 → 끄는 동안의 움직임은 카메라에 넘기지 않는다
+      e.stopPropagation()
       const item = furniture.get().items.find((p) => p.id === drag!.id)
       if (!item) return
       aim(e)
@@ -259,6 +286,7 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
 
     const up = (e: PointerEvent) => {
       held.delete(e.pointerId)
+      if (tap?.pointer === e.pointerId) clearTimeout(press)
       if (drag?.pointer === e.pointerId) {
         drag = null
         dom.style.cursor = ''
@@ -270,6 +298,7 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
           const { id } = tap
           // 빈 곳을 (끌지 않고) 누르면 배치 확정
           if (!id) furniture.place()
+          else if (e.pointerType !== 'mouse') last = null
           else if (last?.id === id && e.timeStamp - last.at < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
             furniture.select(id)
             last = null
@@ -280,12 +309,13 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
     }
 
     host.addEventListener('pointerdown', down, true)
-    window.addEventListener('pointermove', move)
+    window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
     return () => {
       host.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointermove', move, true)
+      clearTimeout(press)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       dom.style.cursor = ''
