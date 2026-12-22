@@ -326,11 +326,11 @@ function doorUnit(g: Geo, w: Wall, o: Opening, blockers: Rect[]) {
   if (o.closed) alongBox(g, 'shadowCore', w, o.from, o.to, -(h - Math.min(CORE, h - 10)), h - Math.min(CORE, h - 10), base, head)
 
   if (o.style === 'slide') {
-    // 안방 파티션 슬라이딩도어 950x2100 (발렌무디화이트), 9mm 문선(PW968), 침실 쪽 상부레일박스 2000
+    // 안방 파티션 슬라이딩도어 950x2100 (발렌무디화이트), 9mm 문선도 문짝과 같은 필름, 침실 쪽 상부레일박스 2000
     const n = h + 5
-    alongBox(g, 'doorWood', w, o.from, o.from + JT, -n, n, 0, head - JT)
-    alongBox(g, 'doorWood', w, o.to - JT, o.to, -n, n, 0, head - JT)
-    alongBox(g, 'doorWoodH', w, o.from, o.to, -n, n, head - JT, head)
+    alongBox(g, 'filmStone', w, o.from, o.from + JT, -n, n, 0, head - JT)
+    alongBox(g, 'filmStone', w, o.to - JT, o.to, -n, n, 0, head - JT)
+    alongBox(g, 'filmStone', w, o.from, o.to, -n, n, head - JT, head)
     const rs = side * h
     alongBox(g, wm(w, 'filmStone', { up: 'none', ns: 'none' }), w, o.from, o.from + 2000, rs, rs + side * 110, head, H)
     // 열린 상태: 문짝이 개구부 동쪽 벽 앞에 겹쳐 있다
