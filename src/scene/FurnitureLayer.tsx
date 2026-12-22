@@ -1,0 +1,254 @@
+'use client'
+
+import { memo, useEffect, useRef, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import type { Rect } from '../house/build'
+import { KIND, type FurnitureKind } from '../furniture/catalog'
+import { sightClip } from '../furniture/collide'
+import { furniture, useFurniture, type Placed } from '../furniture/store'
+import { floorAt } from './Player'
+import { EYE_HEIGHT, type ViewMode } from './store'
+
+const UNIT = new THREE.BoxGeometry(1, 1, 1)
+const ACCENT = '#e85430'
+const SNAP = Math.PI / 12 // 15°
+const HANDLE_GAP = 0.34
+
+/** 임시 모델: 상자 부품 묶음. 나중에 생성된 3D 모델이 이 자리를 대신한다 */
+const Body = memo(function Body({ kind }: { kind: FurnitureKind }) {
+  return (
+    <>
+      {kind.parts.map((p, i) => (
+        <mesh
+          key={i}
+          geometry={UNIT}
+          position={[(p.min[0] + p.max[0]) / 2000, (p.min[1] + p.max[1]) / 2000, (p.min[2] + p.max[2]) / 2000]}
+          scale={[(p.max[0] - p.min[0]) / 1000, (p.max[1] - p.min[1]) / 1000, (p.max[2] - p.min[2]) / 1000]}
+          castShadow
+          receiveShadow
+        >
+          <meshStandardMaterial color={p.color} roughness={0.8} />
+        </mesh>
+      ))}
+    </>
+  )
+})
+
+const pose = (p: Placed) => ({
+  position: [p.x, floorAt(p.x, p.z), p.z] as [number, number, number],
+  rotation: [0, p.rot, 0] as [number, number, number],
+})
+
+/** 고른 가구 둘레의 바닥 테두리 + 앞쪽 회전 손잡이 */
+function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | null> }) {
+  const camera = useThree((s) => s.camera)
+  const [w, d] = KIND[item.kind].size
+  const hw = w / 2000 + 0.04
+  const hd = d / 2000 + 0.04
+  const t = 0.02
+  // 멀리서(조감도)도 잡기 쉽게 손잡이는 거리에 맞춰 키운다
+  useFrame(() => {
+    const h = handle.current
+    if (h) h.scale.setScalar(Math.max(1, camera.position.distanceTo(h.getWorldPosition(tmp)) / 5))
+  })
+  const strip = (x: number, z: number, sx: number, sz: number) => (
+    <mesh geometry={UNIT} position={[x, 0.008, z]} scale={[sx, 0.004, sz]}>
+      <meshBasicMaterial color={ACCENT} toneMapped={false} />
+    </mesh>
+  )
+  return (
+    <group {...pose(item)}>
+      {strip(0, -hd, hw * 2 + t, t)}
+      {strip(0, hd, hw * 2 + t, t)}
+      {strip(-hw, 0, t, hd * 2 + t)}
+      {strip(hw, 0, t, hd * 2 + t)}
+      {strip(0, hd + HANDLE_GAP / 2, t, HANDLE_GAP)}
+      <mesh ref={handle} position={[0, 0.06, hd + HANDLE_GAP]} renderOrder={10}>
+        <sphereGeometry args={[0.06, 20, 12]} />
+        <meshBasicMaterial color={ACCENT} toneMapped={false} depthTest={false} transparent />
+      </mesh>
+    </group>
+  )
+}
+const tmp = new THREE.Vector3()
+
+type Drag =
+  | { kind: 'move'; id: string; pointer: number; y: number; off: [number, number] | null }
+  | { kind: 'turn'; id: string; pointer: number }
+
+/**
+ * 놓인 가구와 마우스·터치 조작.
+ * 가구는 "커서가 가리키는 바닥 지점"을 따라온다 — 걷기 시점과 조감도에서 같은 방식.
+ */
+export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects: Rect[] }) {
+  const { items, selected } = useFurniture()
+  const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
+  const dom = gl.domElement
+  const root = useRef<THREE.Group>(null)
+  const handle = useRef<THREE.Mesh>(null)
+  const sel = items.find((p) => p.id === selected)
+
+  // 그림자 맵은 평소 1초에 한 번만 갱신된다 → 가구가 움직이는 동안은 조금 더 자주
+  const stale = useRef(false)
+  const last = useRef(0)
+  useEffect(() => {
+    stale.current = true
+  }, [items])
+  useFrame(({ clock }) => {
+    if (!stale.current || clock.elapsedTime - last.current < 0.1) return
+    stale.current = false
+    last.current = clock.elapsedTime
+    gl.shadowMap.needsUpdate = true
+  })
+
+  useEffect(() => {
+    // 캔버스보다 먼저(부모의 캡처 단계) 받아서, 가구를 잡았을 때는 시점 드래그·조감도 회전으로 넘어가지 않게 한다
+    const host = dom.parentElement ?? dom
+    const ray = new THREE.Raycaster()
+    const ndc = new THREE.Vector2()
+    let drag: Drag | null = null
+    let tap: { pointer: number; x: number; y: number } | null = null
+    /** 캔버스를 누르고 있는 손가락들 */
+    const held = new Set<number>()
+
+    const aim = (e: PointerEvent) => {
+      const r = dom.getBoundingClientRect()
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      ray.setFromCamera(ndc, camera)
+    }
+    const eye = () => ray.ray.origin
+
+    /** 커서 광선이 높이 y 인 수평면과 만나는 점. 걷는 중에는 벽 너머로 넘어가지 않게 벽 앞에서 자른다 */
+    const onPlane = (y: number): [number, number] | null => {
+      const { origin: o, direction: d } = ray.ray
+      // 걷는 중에는 끄는 면이 늘 눈보다 낮다. 커서가 지평선 근처나 그 위로 가도 끊기지 않게 광선 기울기에 하한을 둔다
+      const t = (y - o.y) / (mode === 'walk' ? Math.min(d.y, -0.08) : d.y)
+      if (!Number.isFinite(t) || t <= 0 || t > (mode === 'walk' ? 12 : 120)) return null
+      let x = o.x + d.x * t
+      let z = o.z + d.z * t
+      if (mode === 'walk') {
+        const k = sightClip(o.x, o.z, x, z, wallRects)
+        if (k < 1) {
+          x = o.x + (x - o.x) * k
+          z = o.z + (z - o.z) * k
+        }
+      }
+      return [x, z]
+    }
+
+    const pick = (): 'handle' | { id: string; point: THREE.Vector3 } | null => {
+      if (handle.current && ray.intersectObject(handle.current, false).length) return 'handle'
+      const hit = root.current && ray.intersectObject(root.current, true)[0]
+      if (!hit) return null
+      // 걷는 중에는 벽 뒤 가구를 잡지 못한다(조감도는 천장이 없으니 그대로)
+      if (mode === 'walk' && sightClip(eye().x, eye().z, hit.point.x, hit.point.z, wallRects) < 1) return null
+      let o: THREE.Object3D | null = hit.object
+      while (o && !o.userData.id) o = o.parent
+      return o ? { id: o.userData.id as string, point: hit.point } : null
+    }
+
+    const down = (e: PointerEvent) => {
+      if (e.target !== dom || (e.pointerType === 'mouse' && e.button !== 0)) return
+      held.add(e.pointerId)
+      if (drag) {
+        // 가구를 끄는 중에 얹은 다른 손가락은 조감도 카메라로 넘기지 않는다
+        e.stopPropagation()
+        return
+      }
+      // 두 손가락 동작(확대·이동)은 가구를 잡지 않고 카메라에 맡긴다
+      if (held.size > 1) {
+        tap = null
+        return
+      }
+      aim(e)
+      const hit = pick()
+      const id = hit === 'handle' ? furniture.get().selected : hit?.id
+      const item = furniture.get().items.find((p) => p.id === id)
+      if (!hit || !item) {
+        tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY }
+        return
+      }
+      if (hit === 'handle') drag = { kind: 'turn', id: item.id, pointer: e.pointerId }
+      else {
+        // 걷는 중에 눈높이 근처를 잡으면 광선이 수평면과 거의 나란해져 가구가 튄다 → 끄는 면을 눈보다 충분히 낮게
+        const y = mode === 'walk' ? Math.min(hit.point.y, floorAt(item.x, item.z) + EYE_HEIGHT - 0.65) : hit.point.y
+        const p = onPlane(y)
+        drag = { kind: 'move', id: item.id, pointer: e.pointerId, y, off: p && [item.x - p[0], item.z - p[1]] }
+      }
+      furniture.select(item.id)
+      e.stopPropagation()
+      e.preventDefault()
+      dom.setPointerCapture(e.pointerId)
+      dom.style.cursor = 'grabbing'
+    }
+
+    const move = (e: PointerEvent) => {
+      if (!drag) {
+        // 마우스를 올리면 잡을 수 있다는 표시
+        if (e.pointerType === 'mouse' && e.buttons === 0 && e.target === dom) {
+          aim(e)
+          dom.style.cursor = pick() ? 'move' : ''
+        }
+        return
+      }
+      if (e.pointerId !== drag.pointer) return
+      const item = furniture.get().items.find((p) => p.id === drag!.id)
+      if (!item) return
+      aim(e)
+      if (drag.kind === 'move') {
+        const p = onPlane(drag.y)
+        if (!p) return
+        // 잡을 때 커서가 지평선 위였다면, 바닥을 처음 가리킨 순간을 기준으로 삼는다(튀지 않게)
+        drag.off ??= [item.x - p[0], item.z - p[1]]
+        furniture.moveTo(item.id, p[0] + drag.off[0], p[1] + drag.off[1])
+        return
+      }
+      const p = onPlane(floorAt(item.x, item.z))
+      if (!p || Math.hypot(p[0] - item.x, p[1] - item.z) < 0.08) return
+      const a = Math.atan2(p[0] - item.x, p[1] - item.z)
+      // 15°씩 딱딱 맞추고, Shift 를 누르면 자유롭게
+      furniture.rotateTo(item.id, e.shiftKey ? a : Math.round(a / SNAP) * SNAP)
+    }
+
+    const up = (e: PointerEvent) => {
+      held.delete(e.pointerId)
+      if (drag?.pointer === e.pointerId) {
+        drag = null
+        dom.style.cursor = ''
+        if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId)
+      }
+      if (tap?.pointer === e.pointerId) {
+        // 빈 곳을 (끌지 않고) 누르면 선택 해제
+        if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) furniture.select(null)
+        tap = null
+      }
+    }
+
+    host.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      host.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      dom.style.cursor = ''
+    }
+  }, [camera, dom, mode, wallRects])
+
+  return (
+    <>
+      <group ref={root}>
+        {items.map((p) => (
+          <group key={p.id} {...pose(p)} userData={{ id: p.id }}>
+            <Body kind={KIND[p.kind]} />
+          </group>
+        ))}
+      </group>
+      {sel && <Gizmo item={sel} handle={handle} />}
+    </>
+  )
+}

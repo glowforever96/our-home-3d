@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { pushOut, sightClip } from '../furniture/collide'
+import { furniture } from '../furniture/store'
 import type { Rect } from '../house/build'
 import { ENTRY_Z, STEP } from '../house/plan'
 import { BODY_RADIUS, EYE_HEIGHT, live, type ViewMode } from './store'
@@ -14,7 +16,7 @@ const TURN = 1.9 // rad/s
 const LOOK = 0.0042 // rad/px
 
 /** 발밑 바닥 높이(m): 현관은 마루보다 낮고, 디딤돌은 그 중간 */
-function floorAt(x: number, z: number) {
+export function floorAt(x: number, z: number) {
   if (x < 5.0 || x > 7.005 || z < STEP.y0 / 1000) return 0
   return (z < STEP.y1 / 1000 ? STEP.z : ENTRY_Z) / 1000
 }
@@ -141,7 +143,12 @@ export function Player({ mode, blockers }: { mode: ViewMode; blockers: Rect[] })
 
   useFrame((_, rawDt) => {
     if (mode === 'orbit') {
-      orbit.current?.update()
+      const c = orbit.current
+      if (c) {
+        c.update()
+        live.tx = c.target.x
+        live.tz = c.target.z
+      }
       return
     }
     const dt = Math.min(rawDt, 0.05)
@@ -164,7 +171,14 @@ export function Player({ mode, blockers }: { mode: ViewMode; blockers: Rect[] })
       const cos = Math.cos(live.yaw)
       const nx = live.x + (-sin * fwd + cos * side) * speed * dt
       const nz = live.z + (-cos * fwd - sin * side) * speed * dt
-      ;[live.x, live.z] = collide(nx, nz, blockers)
+      // 벽 → 놓인 가구 → 다시 벽(가구에 밀려 벽 속으로 들어가지 않게)
+      const [wx, wz] = collide(nx, nz, blockers)
+      let [x, z] = [wx, wz]
+      const boxes = furniture.boxes()
+      for (const b of boxes) [x, z] = pushOut(x, z, b, BODY_RADIUS)
+      if (boxes.length) [x, z] = collide(x, z, blockers)
+      // 가구가 내 자리를 덮고 있으면 밀려나다 벽을 넘을 수 있다 → 그럴 땐 가구를 무시하고 걸어 나오게 둔다
+      ;[live.x, live.z] = sightClip(live.x, live.z, x, z, blockers) < 1 ? [wx, wz] : [x, z]
     }
     // 현관 단차를 내려서면 눈높이도 부드럽게 따라 내려간다
     floorY.current += (floorAt(live.x, live.z) - floorY.current) * Math.min(1, dt * 10)

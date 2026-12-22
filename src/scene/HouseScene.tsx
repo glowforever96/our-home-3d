@@ -9,6 +9,7 @@ import { makeMaterials, TRANSPARENT } from '../house/materials'
 import { H, ceilingFan, roomLights } from '../house/plan'
 import { Backdrop } from './Backdrop'
 import { Fixtures } from './Fixtures'
+import { FurnitureLayer } from './FurnitureLayer'
 import { applyPlanAO, makePlanAO } from './planAO'
 import { Player } from './Player'
 import type { Quality } from './quality'
@@ -192,6 +193,7 @@ export function HouseScene({ model, mode, quality }: { model: HouseModel; mode: 
       <HouseMesh model={model} />
       <Fixtures />
       <CeilingFan />
+      <FurnitureLayer mode={mode} wallRects={model.wallRects} />
       <Player mode={mode} blockers={model.blockers} />
     </Canvas>
   )

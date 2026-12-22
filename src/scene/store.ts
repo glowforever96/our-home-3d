@@ -11,6 +11,9 @@ export const live = {
   /** 터치 조이스틱 입력 (-1 ~ 1) */
   joyX: 0,
   joyY: 0,
+  /** 조감도에서 화면 가운데가 가리키는 바닥 지점(m) */
+  tx: 6.05,
+  tz: 4.5,
 }
 
 export type ViewMode = 'walk' | 'orbit'

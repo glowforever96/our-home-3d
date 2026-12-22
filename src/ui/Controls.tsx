@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { ViewMode } from '../scene/store'
 
 /** 키캡 하나가 반응하는 실제 키 코드들 (방향키도 같은 동작이라 함께 눌린 것으로 표시) */
 const CODES = {
@@ -67,6 +68,17 @@ function KeyboardLegend() {
       <li>{keys('Q', 'E')} 회전</li>
       <li>{keys('Shift')} 빠르게</li>
       <li>드래그로 둘러보기</li>
+      <li>가구는 끌어서 옮기기</li>
+    </ul>
+  )
+}
+
+function OrbitLegend({ touch }: { touch: boolean }) {
+  return (
+    <ul className="legend">
+      <li>{touch ? '한 손가락으로 돌려 보기' : '드래그로 돌려 보기'}</li>
+      <li>{touch ? '두 손가락으로 확대·이동' : '휠로 확대, 우클릭 드래그로 이동'}</li>
+      {!touch && <li>가구는 끌어서 옮기기</li>}
     </ul>
   )
 }
@@ -81,7 +93,7 @@ function TouchLegend() {
 }
 
 /** 상단 가운데 조작법 안내. 데스크톱은 키보드, 터치 기기는 손동작으로 안내한다 */
-export function Controls({ touch }: { touch: boolean }) {
+export function Controls({ touch, mode }: { touch: boolean; mode: ViewMode }) {
   const [open, setOpen] = useState(() => localStorage.getItem(STORE_KEY) !== '0')
 
   const toggle = () => {
@@ -103,7 +115,7 @@ export function Controls({ touch }: { touch: boolean }) {
 
   return (
     <section className="controls chip" aria-label="조작법">
-      {touch ? <TouchLegend /> : <KeyboardLegend />}
+      {mode === 'orbit' ? <OrbitLegend touch={touch} /> : touch ? <TouchLegend /> : <KeyboardLegend />}
       <button className="controls-close" onClick={toggle} aria-expanded aria-label="조작법 닫기">
         ×
       </button>

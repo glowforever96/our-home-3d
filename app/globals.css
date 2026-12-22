@@ -238,6 +238,124 @@ button:focus-visible {
   pointer-events: none;
 }
 
+/* ── 시점 전환·가구 (아래쪽 가운데) */
+.dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 1;
+}
+
+.dock-row {
+  display: flex;
+  gap: 8px;
+}
+
+.dock button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 6px 0 3px;
+}
+
+.seg button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+
+.seg button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--kbd);
+}
+
+.seg .kbd {
+  margin-left: 4px;
+}
+
+.dock-btn {
+  height: 32px;
+  padding: 0 6px 0 10px;
+}
+
+.dock-note {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  width: min(400px, calc(100vw - 24px));
+  padding: 4px;
+}
+
+.catalog button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 5px;
+}
+
+.catalog small {
+  font-size: inherit;
+  color: var(--muted);
+}
+
+.selbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  white-space: nowrap;
+}
+
+.selbar .dim {
+  margin: 0 8px 0 6px;
+  color: var(--muted);
+}
+
+.selbar button {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .seg button:hover,
+  .selbar button:hover {
+    color: var(--text);
+  }
+  .catalog button:hover,
+  .selbar button:hover {
+    background: var(--kbd);
+  }
+}
+
 /* 좁은 화면: 조작법을 둘째 줄로 내린다 */
 @media (max-width: 760px) {
   .controls {
@@ -245,6 +363,20 @@ button:focus-visible {
   }
   .map-panel.chip {
     width: min(230px, 62vw);
+  }
+  /* 왼쪽 아래 조이스틱과 겹치지 않게 오른쪽으로 */
+  .dock {
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+    transform: none;
+    align-items: flex-end;
+  }
+  .catalog {
+    grid-template-columns: repeat(2, 1fr);
+    width: 200px;
+  }
+  .selbar .dim {
+    display: none;
   }
 }
 

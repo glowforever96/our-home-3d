@@ -1,16 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { setBlockers } from './furniture/store'
 import { buildHouse } from './house/build'
 import { roomAt, type Room } from './house/plan'
 import { HouseScene } from './scene/HouseScene'
-import { live } from './scene/store'
+import { live, type ViewMode } from './scene/store'
 import { Controls, Kbd } from './ui/Controls'
+import { FurnitureDock } from './ui/FurnitureDock'
 import { Joystick } from './ui/Joystick'
 import { MiniMap } from './ui/MiniMap'
 
 export default function App() {
-  const model = useMemo(() => buildHouse(), [])
+  const model = useMemo(() => {
+    const m = buildHouse()
+    setBlockers(m.blockers, m.wallRects)
+    return m
+  }, [])
+  const [mode, setMode] = useState<ViewMode>('walk')
   const [roomName, setRoomName] = useState('현관')
   const [mapOpen, setMapOpen] = useState(false)
   const [touch, setTouch] = useState(false)
@@ -46,17 +53,18 @@ export default function App() {
     live.yaw = (r.spot[2] * Math.PI) / 180
     live.pitch = 0
     setRoomName(r.name)
+    setMode('walk')
   }
 
   return (
     <main className="app" data-map={mapOpen || undefined}>
-      <HouseScene model={model} mode="walk" quality="high" />
+      <HouseScene model={model} mode={mode} quality="high" />
 
-      <div key={roomName} className="chip title">
-        {roomName}
+      <div key={mode === 'walk' ? roomName : mode} className="chip title">
+        {mode === 'walk' ? roomName : '조감도'}
       </div>
 
-      <Controls touch={touch} />
+      <Controls touch={touch} mode={mode} />
 
       <aside className={mapOpen ? 'chip map-panel' : 'map-panel'}>
         <button className={mapOpen ? 'map-toggle' : 'chip map-toggle'} onClick={() => setMapOpen((v) => !v)} aria-expanded={mapOpen}>
@@ -65,13 +73,15 @@ export default function App() {
         </button>
         {mapOpen && (
           <>
-            <MiniMap wallRects={model.wallRects} showMe onPick={goTo} />
+            <MiniMap wallRects={model.wallRects} showMe={mode === 'walk'} onPick={goTo} />
             <p className="map-note">방 이름을 누르면 그 방으로 이동</p>
           </>
         )}
       </aside>
 
-      {touch && <Joystick />}
+      <FurnitureDock mode={mode} onMode={setMode} touch={touch} />
+
+      {touch && mode === 'walk' && <Joystick />}
     </main>
   )
 }
