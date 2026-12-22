@@ -65,7 +65,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         {mode === 'walk' ? roomName : '조감도'}
       </div>
 
-      <Controls touch={touch} mode={mode} />
+      {!touch && <Controls mode={mode} />}
 
       <aside className={mapOpen ? 'chip map-panel' : 'map-panel'}>
         <button className={mapOpen ? 'map-toggle' : 'chip map-toggle'} onClick={() => setMapOpen((v) => !v)} aria-expanded={mapOpen}>

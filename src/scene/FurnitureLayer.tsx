@@ -150,7 +150,10 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
     const ray = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
     let drag: Drag | null = null
-    let tap: { pointer: number; x: number; y: number } | null = null
+    /** 끌기로 이어지지 않은 누름. id 는 그 자리에 있던(아직 고르지 않은) 가구 */
+    let tap: { pointer: number; x: number; y: number; id: string | null } | null = null
+    /** 바로 앞의 가구 탭. 같은 가구를 곧바로 한 번 더 누르면 고른다 */
+    let last: { id: string; x: number; y: number; at: number } | null = null
     /** 캔버스를 누르고 있는 손가락들 */
     const held = new Set<number>()
 
@@ -207,8 +210,9 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       const hit = pick()
       const id = hit === 'handle' ? furniture.get().selected : hit?.id
       const item = furniture.get().items.find((p) => p.id === id)
-      if (!hit || !item) {
-        tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY }
+      // 고르지 않은 가구는 끌어도 잡히지 않는다(둘러보다 실수로 옮기지 않게). 두 번 눌러야 고른다
+      if (!hit || !item || (hit !== 'handle' && item.id !== furniture.get().selected)) {
+        tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY, id: item?.id ?? null }
         return
       }
       if (hit === 'handle') drag = { kind: 'turn', id: item.id, pointer: e.pointerId }
@@ -218,7 +222,6 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
         const p = onPlane(y)
         drag = { kind: 'move', id: item.id, pointer: e.pointerId, y, off: p && [item.x - p[0], item.z - p[1]] }
       }
-      furniture.select(item.id)
       e.stopPropagation()
       e.preventDefault()
       dom.setPointerCapture(e.pointerId)
@@ -230,7 +233,8 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
         // 마우스를 올리면 잡을 수 있다는 표시
         if (e.pointerType === 'mouse' && e.buttons === 0 && e.target === dom) {
           aim(e)
-          dom.style.cursor = pick() ? 'move' : ''
+          const hit = pick()
+          dom.style.cursor = !hit ? '' : hit === 'handle' || hit.id === furniture.get().selected ? 'move' : 'pointer'
         }
         return
       }
@@ -261,8 +265,16 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
         if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId)
       }
       if (tap?.pointer === e.pointerId) {
-        // 빈 곳을 (끌지 않고) 누르면 선택 해제
-        if (e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) furniture.place()
+        const still = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < (e.pointerType === 'mouse' ? 5 : 12)
+        if (e.type === 'pointerup' && still) {
+          const { id } = tap
+          // 빈 곳을 (끌지 않고) 누르면 배치 확정
+          if (!id) furniture.place()
+          else if (last?.id === id && e.timeStamp - last.at < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+            furniture.select(id)
+            last = null
+          } else last = { id, x: e.clientX, y: e.clientY, at: e.timeStamp }
+        }
         tap = null
       }
     }

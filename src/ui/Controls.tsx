@@ -68,32 +68,23 @@ function KeyboardLegend() {
       <li>{keys('Q', 'E')} 회전</li>
       <li>{keys('Shift')} 빠르게</li>
       <li>드래그로 둘러보기</li>
-      <li>가구는 끌어서 옮기기</li>
+      <li>가구는 더블클릭해서 고르기</li>
     </ul>
   )
 }
 
-function OrbitLegend({ touch }: { touch: boolean }) {
+function OrbitLegend() {
   return (
     <ul className="legend">
-      <li>{touch ? '한 손가락으로 돌려 보기' : '드래그로 돌려 보기'}</li>
-      <li>{touch ? '두 손가락으로 확대·이동' : '휠로 확대, 우클릭 드래그로 이동'}</li>
-      {!touch && <li>가구는 끌어서 옮기기</li>}
+      <li>드래그로 돌려 보기</li>
+      <li>휠로 확대, 우클릭 드래그로 이동</li>
+      <li>가구는 더블클릭해서 고르기</li>
     </ul>
   )
 }
 
-function TouchLegend() {
-  return (
-    <ul className="legend">
-      <li>왼쪽 스틱으로 이동</li>
-      <li>화면을 밀어 둘러보기</li>
-    </ul>
-  )
-}
-
-/** 상단 가운데 조작법 안내. 데스크톱은 키보드, 터치 기기는 손동작으로 안내한다 */
-export function Controls({ touch, mode }: { touch: boolean; mode: ViewMode }) {
+/** 상단 가운데 조작법 안내. 데스크톱에서만 쓴다(터치 기기는 스틱과 손동작이 직관적이라 안내하지 않는다) */
+export function Controls({ mode }: { mode: ViewMode }) {
   const [open, setOpen] = useState(() => localStorage.getItem(STORE_KEY) !== '0')
 
   const toggle = () => {
@@ -115,7 +106,7 @@ export function Controls({ touch, mode }: { touch: boolean; mode: ViewMode }) {
 
   return (
     <section className="controls chip" aria-label="조작법">
-      {mode === 'orbit' ? <OrbitLegend touch={touch} /> : touch ? <TouchLegend /> : <KeyboardLegend />}
+      {mode === 'orbit' ? <OrbitLegend /> : <KeyboardLegend />}
       <button className="controls-close" onClick={toggle} aria-expanded aria-label="조작법 닫기">
         ×
       </button>
