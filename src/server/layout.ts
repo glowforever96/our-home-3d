@@ -1,12 +1,14 @@
 'use server'
 
 import { and, eq, sql } from 'drizzle-orm'
+import { cookies } from 'next/headers'
 import { getDb } from '../db'
 import { layouts, type PlacedRow } from '../db/schema'
+import { COOKIE, isEditorToken } from './auth'
 
 /**
  * 가구 배치 불러오기·저장 (서버 액션).
- * 아직 인증이 없다 — 주소를 아는 누구나 저장할 수 있다. 가족 공용 비밀번호를 붙이기 전까지의 프로토타입.
+ * 불러오기는 누구나, 저장은 편집 비밀번호를 넣은 기기만(auth.ts 의 쿠키).
  */
 
 // 로컬 개발·프리뷰 배포가 실제 집 배치를 덮어쓰지 않도록 행을 나눈다(DB 는 모든 환경이 같이 쓴다)
@@ -19,7 +21,8 @@ export interface Layout {
   rev: number
 }
 
-export type SaveResult = { ok: true; rev: number } | ({ ok: false } & Layout)
+/** denied = 편집 권한이 없어 저장하지 않았다 */
+export type SaveResult = { ok: true; rev: number } | ({ ok: false; denied?: true } & Layout)
 
 /** 서버 액션 인자는 브라우저가 보낸 값이라 믿을 수 없다 → 모양을 확인하고 필요한 필드만 남긴다 */
 function clean(input: unknown): PlacedRow[] | null {
@@ -45,6 +48,7 @@ export async function loadLayout(): Promise<Layout> {
  * 서버의 최신 배치를 돌려준다(ok: false) → 받은 쪽이 그것으로 바꾼다.
  */
 export async function saveLayout(input: unknown, rev: unknown): Promise<SaveResult> {
+  if (!isEditorToken((await cookies()).get(COOKIE)?.value)) return { ok: false, denied: true, ...(await loadLayout()) }
   const items = clean(input)
   if (!items || typeof rev !== 'number' || !Number.isInteger(rev)) throw new Error('잘못된 배치 데이터')
   const db = getDb()

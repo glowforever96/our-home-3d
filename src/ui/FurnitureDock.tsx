@@ -6,6 +6,7 @@ import { CATALOG, KIND } from '../furniture/catalog'
 import { furniture, useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
+import { PasswordGate } from './PasswordGate'
 
 const STEP = Math.PI / 12 // 15°
 const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
@@ -65,7 +66,7 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
 
 /** 아래쪽 가운데: 시점 전환, 가구 목록 열기, 고른 가구 다루기 */
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
-  const { items, selected, note, sync } = useFurniture()
+  const { items, selected, note, sync, editor } = useFurniture()
   const [open, setOpen] = useState(false)
   // 저장 표시는 이 화면에서 뭔가 바꾼 뒤에만. 처음 불러온 직후의 '저장됨'은 알릴 것이 없다
   const [changed, setChanged] = useState(false)
@@ -125,7 +126,12 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
         </p>
       )}
 
-      {open && <CatalogDialog mode={mode} onClose={() => setOpen(false)} />}
+      {open &&
+        (editor ? (
+          <CatalogDialog mode={mode} onClose={() => setOpen(false)} />
+        ) : (
+          <PasswordGate title="가구 목록" what="가구 배치가" onClose={() => setOpen(false)} />
+        ))}
 
       <div className="dock-row">
         <div className="chip seg" role="group" aria-label="시점">

@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
  * 편집 권한: 환경변수 EDIT_PASSWORD 하나로 가족만 편집한다.
  * 비밀번호가 맞으면 서명된 쿠키를 주고, 가구 생성·이동·삭제 요청은 서버에서 이 쿠키를 확인한다.
  */
-const COOKIE = 'ohe'
+export const COOKIE = 'ohe'
 const MAX_AGE = 60 * 60 * 24 * 90
 
 const sign = (secret: string, text: string) => createHmac('sha256', secret).update(text).digest()
@@ -32,7 +32,13 @@ export function isEditor(request: Request): boolean {
     .map((c) => c.trim())
     .find((c) => c.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1)
-  if (!found) return false
+  return isEditorToken(found)
+}
+
+/** 쿠키 값이 편집 토큰과 같은지 */
+export function isEditorToken(found: string | undefined): boolean {
+  const token = sessionToken()
+  if (!token || !found) return false
   const a = Buffer.from(found)
   const b = Buffer.from(token)
   return a.length === b.length && timingSafeEqual(a, b)

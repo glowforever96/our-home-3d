@@ -23,6 +23,8 @@ interface State {
   note: string | null
   /** 서버 저장 상태 */
   sync: Sync
+  /** 비밀번호를 넣은 기기인지. 아니면 구경만 한다(고르기·놓기·지우기 불가, 서버에 저장하지 않음) */
+  editor: boolean
 }
 
 export type Sync = 'loading' | 'saved' | 'saving' | 'error'
@@ -47,7 +49,7 @@ function load(): Placed[] {
   }
 }
 
-let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null, sync: 'loading' }
+let state: State = { items: typeof window === 'undefined' ? [] : load(), selected: null, note: null, sync: 'loading', editor: false }
 /** 고르기 직전의 자세 — 취소하거나 놓을 자리가 없을 때 되돌아갈 곳 */
 let back: Pose | null = null
 const subs = new Set<() => void>()
@@ -58,7 +60,7 @@ function set(next: State) {
   state = next
   for (const f of subs) f()
   // 서버에는 배치가 확정된 상태만 올린다(고르고 있는 동안은 벽과 겹쳐 있을 수 있다)
-  if (loaded && !state.selected && state.items !== pushed) push()
+  if (loaded && state.editor && !state.selected && state.items !== pushed) push()
   if (!moved) return
   // 끄는 동안 매번 쓰지 않도록 잠깐 모았다가 저장
   clearTimeout(saveTimer)
@@ -123,6 +125,10 @@ async function push() {
     if (res.ok) {
       rev = res.rev
       pushed = sent
+    } else if (res.denied) {
+      // 인증이 풀렸다 → 서버의 배치로 되돌리고 구경만 하게 한다
+      adopt(valid(res.items), res.rev)
+      set({ ...state, editor: false, note: '비밀번호를 다시 입력해야 배치를 바꿀 수 있어요' })
     } else {
       // 그 사이 다른 기기가 저장했다 → 덮어쓰지 않고 그쪽 배치를 받는다
       adopt(valid(res.items), res.rev)
@@ -150,13 +156,21 @@ async function loadKinds() {
 
 async function pull() {
   try {
-    await loadKinds()
+    const [auth] = await Promise.all([
+      fetch('/api/auth')
+        .then((r) => r.json() as Promise<{ editor?: boolean }>)
+        .catch(() => ({ editor: false })),
+      loadKinds(),
+    ])
     const res = await loadLayout()
     loaded = true
-    if (res.rev > 0) adopt(valid(res.items), res.rev)
+    const editor = auth.editor === true
+    if (editor !== state.editor) set({ ...state, editor })
+    // 구경하는 기기는 서버의 배치만 본다(이 기기에 남아 있던 배치는 쓰지 않는다)
+    if (res.rev > 0 || !editor) adopt(valid(res.items), res.rev)
     // 서버가 비어 있으면 이 기기에 있던 배치를 올린다
     else if (state.items.length && !state.selected) pushed = []
-    if (!state.selected && state.items !== pushed) void push()
+    if (editor && !state.selected && state.items !== pushed) void push()
     else mark('saved')
   } catch {
     mark('error')
@@ -253,7 +267,7 @@ export const furniture = {
 
   /** 다른 가구를 고른다. 고르고 있던 가구는 그 자리에 배치된다 */
   select(id: string) {
-    if (id === state.selected) return
+    if (!state.editor || id === state.selected) return
     commitOrRevert()
     choose(id)
   },
@@ -276,7 +290,7 @@ export const furniture = {
   /** 걷는 중이면 눈앞에(앞면이 나를 보게), 조감도면 화면 가운데에 놓는다 */
   add(kind: string, mode: ViewMode): boolean {
     // 같은 가구는 하나만 놓는다
-    if (state.items.some((p) => p.kind === kind)) return false
+    if (!state.editor || state.items.some((p) => p.kind === kind)) return false
     if (mode !== 'walk') return place(kind, live.tx, live.tz, 0)
     // 벽 너머에 놓이지 않도록 벽 앞까지만 내밀고, 내가 볼 수 있는 자리에서만 찾는다
     const fx = -Math.sin(live.yaw)
@@ -291,7 +305,7 @@ export const furniture = {
    */
   moveTo(id: string, tx: number, tz: number) {
     const p = find(id)
-    if (!p) return
+    if (!p || !state.editor) return
     const ok = okFor(id)
     const box = footprint(p)
     const [x, z] = ok(box) ? slide(box, tx, tz, ok) : [tx, tz]
@@ -310,7 +324,7 @@ export const furniture = {
   turn(id: string, rot: number) {
     const p = find(id)
     rot = wrap(rot)
-    if (p && rot !== p.rot) patch(id, { rot })
+    if (p && state.editor && rot !== p.rot) patch(id, { rot })
   },
 
   rotateBy(id: string, delta: number) {
@@ -318,7 +332,21 @@ export const furniture = {
     if (p) furniture.turn(id, p.rot + delta)
   },
 
+  /** 비밀번호가 맞았거나(true) 인증이 풀렸을 때(false) */
+  setEditor(editor: boolean) {
+    if (editor === state.editor) return
+    if (!editor) furniture.cancel()
+    set({ ...state, editor })
+    // 가족에게만 주는 전체 목록(이름, 아직 안 놓은 가구)을 다시 받는다
+    if (editor) {
+      void loadKinds()
+        .then(() => set({ ...state }))
+        .catch(() => {})
+    }
+  },
+
   remove(id: string) {
+    if (!state.editor) return
     if (state.selected === id) back = null
     set({ ...state, items: state.items.filter((p) => p.id !== id), selected: state.selected === id ? null : state.selected })
   },

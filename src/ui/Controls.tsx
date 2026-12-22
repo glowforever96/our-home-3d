@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
 
 /** 키캡 하나가 반응하는 실제 키 코드들 (방향키도 같은 동작이라 함께 눌린 것으로 표시) */
@@ -55,6 +56,7 @@ function useHeld() {
 }
 
 function KeyboardLegend() {
+  const { editor } = useFurniture()
   const on = useHeld()
   const keys = (...names: KeyName[]) =>
     names.map((n) => (
@@ -68,17 +70,18 @@ function KeyboardLegend() {
       <li>{keys('Q', 'E')} 회전</li>
       <li>{keys('Shift')} 빠르게</li>
       <li>드래그로 둘러보기</li>
-      <li>가구는 더블클릭해서 고르기</li>
+      {editor && <li>가구는 더블클릭해서 고르기</li>}
     </ul>
   )
 }
 
 function OrbitLegend() {
+  const { editor } = useFurniture()
   return (
     <ul className="legend">
       <li>드래그로 돌려 보기</li>
       <li>휠로 확대, 우클릭 드래그로 이동</li>
-      <li>가구는 더블클릭해서 고르기</li>
+      {editor && <li>가구는 더블클릭해서 고르기</li>}
     </ul>
   )
 }

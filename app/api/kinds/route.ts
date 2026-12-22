@@ -3,6 +3,7 @@ import type { FurnitureKind } from '../../../src/furniture/catalog'
 import { AnalysisError, analyzeShots, type Shot } from '../../../src/server/analyze'
 import { forbidden, isEditor } from '../../../src/server/auth'
 import { analysesToday, insertCustomKind, listCustomKinds, logAnalysis } from '../../../src/server/kinds'
+import { loadLayout } from '../../../src/server/layout'
 
 // 캡처 여러 장을 읽고 모델을 만드는 데 1분 안팎이 걸릴 수 있다
 export const maxDuration = 300
@@ -11,10 +12,18 @@ const MAX_SHOTS = 6
 const MAX_BASE64 = 4_200_000
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
-/** 캡처로 만든 가구 목록. 누구나 볼 수 있다 */
-export async function GET() {
+/**
+ * 캡처로 만든 가구 목록.
+ * 가족(편집자)에게는 전부, 구경하는 사람에게는 집 안에 놓인 가구의 모양만 준다(이름과 안 놓은 가구는 숨긴다).
+ */
+export async function GET(request: Request) {
   try {
-    return Response.json({ kinds: await listCustomKinds() }, { headers: { 'Cache-Control': 'no-store' } })
+    let kinds = await listCustomKinds()
+    if (!isEditor(request)) {
+      const placed = new Set((await loadLayout()).items.map((p) => p.kind))
+      kinds = kinds.filter((k) => placed.has(k.id)).map((k) => ({ ...k, name: '' }))
+    }
+    return Response.json({ kinds }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
     console.error(e)
     return Response.json({ error: '가구 목록을 불러오지 못했습니다.' }, { status: 500 })

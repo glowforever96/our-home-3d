@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { addCustomKind, type FurnitureKind } from '../furniture/catalog'
-import { furniture } from '../furniture/store'
+import { furniture, useFurniture } from '../furniture/store'
+import { PasswordGate } from './PasswordGate'
 import type { ViewMode } from '../scene/store'
 
 const MAX_SHOTS = 6
@@ -104,20 +105,12 @@ function Zone({
 }
 
 function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
-  /** null = 확인 중 */
-  const [editor, setEditor] = useState<boolean | null>(null)
-  const [password, setPassword] = useState('')
+  const { editor } = useFurniture()
   const [shots, setShots] = useState<Shot[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [missing, setMissing] = useState<Missing>({ dimensions: false, appearance: false })
   const room = MAX_SHOTS - shots.length
-
-  useEffect(() => {
-    call<{ editor: boolean }>('/api/auth')
-      .then((s) => setEditor(s.editor))
-      .catch(() => setEditor(false))
-  }, [])
 
   const add = async (role: Role, files: File[]) => {
     setError('')
@@ -128,20 +121,6 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
     } catch (e) {
       setError(e instanceof Error && e.message.startsWith('너무 긴') ? e.message : '열 수 없는 이미지입니다. 다른 캡처를 올려 주세요.')
     }
-  }
-
-  const login = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await call('/api/auth', post({ password }))
-      setPassword('')
-      setEditor(true)
-    } catch (err) {
-      setError((err as Error).message)
-    }
-    setBusy(false)
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -164,7 +143,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
     } catch (err) {
       const e2 = err as Error & { missing?: Missing; status?: number }
       // 인증이 풀렸으면 비밀번호부터 다시 받는다 (올린 캡처는 그대로 둔다)
-      if (e2.status === 401) setEditor(false)
+      if (e2.status === 401) furniture.setEditor(false)
       setError(e2.message)
       if (e2.missing) setMissing(e2.missing)
       setBusy(false)
@@ -176,44 +155,7 @@ function Dialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   const remove = (shot: Shot) => setShots((s) => s.filter((x) => x !== shot))
 
   // 인증이 끝나야 캡처 화면으로 넘어간다
-  if (!editor) {
-    return (
-      <div className="af-scrim" role="dialog" aria-modal aria-label="가구 추가">
-        <form className="af-sheet af-gate chip" onSubmit={login}>
-          <h2>가구 추가</h2>
-          <p className="af-lead">
-            순용선영 가족만 가구등록이 가능합니다.
-            <br />
-            비밀번호를 입력해주세요.
-          </p>
-          <label className="af-pw">
-            비밀번호
-            <input
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              value={password}
-              disabled={busy || editor === null}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          {error && (
-            <p className="af-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="af-row">
-            <button type="button" className="af-btn" onClick={onClose} disabled={busy}>
-              취소
-            </button>
-            <button className="af-btn af-primary" disabled={busy || editor === null || !password}>
-              {busy ? '확인 중…' : '확인'}
-            </button>
-          </div>
-        </form>
-      </div>
-    )
-  }
+  if (!editor) return <PasswordGate title="가구 추가" what="가구등록이" onClose={onClose} />
 
   return (
     <div className="af-scrim" role="dialog" aria-modal aria-label="가구 추가">
