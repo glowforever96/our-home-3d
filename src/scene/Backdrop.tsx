@@ -196,11 +196,12 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     const rocks = plant(rockGeometry(), ground.rocks, ROCK_COLORS, solidMat)
     // 우리 동 둘레: 지면(투명 테두리로 바깥 지형과 섞임), 소품, 옹벽 자연석, 잎 진 조경수(가지 알파 평면)
     // 지형·바깥 고리·정밀 지면이 거의 같은 높이로 겹쳐서, 깊이 정밀도가 낮은 기기(휴대폰)에서는 시점을 움직일 때 서로 번갈아 비쳤다.
-    // 겹 순서는 renderOrder 로 정해져 있으므로 깊이는 쓰지 않고, 지형과는 polygonOffset 으로 띄워 겨루지 않게 한다
-    const layer = (k: number) => ({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k * 4 })
-    const siteMat = basic({ map: siteTexture(an), ...layer(4) }, true)
+    // 먼저 그리는 바깥 고리는 깊이를 쓰지 않아 정밀 지면과 겨루지 않고, 지형과는 polygonOffset 으로 띄운다.
+    // 정밀 지면은 옹벽·길 단차가 있어 제 뒤쪽 땅을 가려야 하므로 깊이를 쓴다
+    const layer = (k: number, depthWrite: boolean) => ({ transparent: true, depthWrite, polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k * 4 })
+    const siteMat = basic({ map: siteTexture(an), ...layer(4, true) }, true)
     // 바깥 고리(이웃 동 둘레, 거친 텍스처) — 정밀 지면보다 먼저 그린다
-    const ringMat = basic({ map: siteTexture(an, true), alphaTest: 0.02, ...layer(3) }, true)
+    const ringMat = basic({ map: siteTexture(an, true), alphaTest: 0.02, ...layer(3, false) }, true)
     const wallRocks = plant(rockGeometry(), ground.wallRocks, WALL_ROCK_COLORS, solidMat)
     const branchMat = basic({ map: branchTexture(an), alphaTest: 0.45, side: THREE.DoubleSide }, true)
     const branchTrees = plant(branchTreeGeometry(), ground.branchTrees, ['#f2ece4', '#e6ded4', '#fbf6ee', '#ddd5cb'], branchMat)
