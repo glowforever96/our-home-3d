@@ -254,7 +254,7 @@ const inPoly = (e: number, n: number, pts: [number, number][], grow: number) => 
   return inside
 }
 /** 손으로 그린 차도(siteTexture 의 동서 길 두 줄) */
-const onDrawnDrive = (e: number, n: number) => (e > -33 && e < 68 && n > -23.8 && n < -15.8) || (e > 17 && e < 101 && n > -67 && n < -59.5)
+const onDrawnDrive = (e: number, n: number) => (e > -33 && e < 68 && n > -23.8 && n < -15.8) || (e > 17 && e < 101 && n > -67 && n < -59.5) || (e > -31 && e < -10 && n > -32.5 && n < -16) || (e > -45 && e < -14 && n > 92.5 && n < 102.5)
 /** 확인된 주차 줄(STALLS)을 감싸는 상자 [e0, e1, n0, n1] */
 const stallBoxes = (grow: number) =>
   STALLS.map((l) => {
@@ -306,7 +306,7 @@ function roadStalls() {
           // 칸 머리 쪽 끝점도 같이 본다
           const he = e + N[0] * 2.4
           const hn = n + N[1] * 2.4
-          if (inAuthored(e, n) || ringDist(e, n) < 4 || inYard(e, n)) continue
+          if (inAuthored(e, n) || ringDist(e, n) < 4 || inYard(e, n) || onDrawnDrive(e, n) || onDrawnDrive(he, hn)) continue
           if (onRoad(e, n, 2.2, r) || onRoad(he, hn, 0.6, r) || onRoad(e, n, -0.6)) continue
           if (boxes.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1)) continue
           if (apts.some((o) => inPoly(he, hn, o.pts, 2.2) || inPoly(e, n, o.pts, 2.2))) continue
@@ -338,18 +338,20 @@ function treeSpots(): [number, number, number, Kind][] {
       [30.1, 3.5],
     ]) {
       const [e, n] = fromUV(u + off, v)
-      if (edgeDist(e, n) > 1) t.push([e, n, 0.85 + 0.3 * h(u + v), 'tree'])
+      if (edgeDist(e, n) > 1 && Math.abs(toUV(e, n)[0] + 25) > 2.6) t.push([e, n, 0.85 + 0.3 * h(u + v), 'tree'])
     }
   }
   // 옹벽 위·비탈 나무(거리뷰 sv-n-s·sv-n-e: 잎 진 활엽수 + 소나무 몇 그루)
   for (let u = -58; u <= 95; u += 8.5) {
     const [e, n] = fromUV(u + 2 * h(u), 12 + 2 * h(u + 3))
-    if (edgeDist(e, n) > 1) t.push([e, n, 0.9 + 0.35 * h(u * 3), h(u * 7) < 0.2 ? 'pine' : 'tree'])
+    if (edgeDist(e, n) > 1 && Math.abs(toUV(e, n)[0] + 25) > 2.6) t.push([e, n, 0.9 + 0.35 * h(u * 3), h(u * 7) < 0.2 ? 'pine' : 'tree'])
   }
   t.push(
     // 우리 동 남쪽 화단(sv-s-n: 활엽수 + 둥근 소나무)
     ...([
       [-17, -7.4, 0.8, 'tree'],
+      // 길 건너 둥근 벽돌 화단의 나무(거리뷰 2026-02)
+      [-17.5, -25.2, 0.8, 'tree'],
       [-9, -7.6, 0.7, 'pine'],
       [-1, -7.8, 0.85, 'tree'],
       [7, -8.3, 0.7, 'pine'],
@@ -479,6 +481,9 @@ const C = {
   pave: '#99958c', // 확인 못 한 곳: 중립 포장
   brick: '#b29d8a', // 단지 보도(거리뷰: 베이지·분홍 벽돌)
   brickN: '#8f847b', // 북쪽 길 보도(회갈색 벽돌)
+  brickRed: '#8f5a5c', // 우리 동 현관 앞길(거리뷰 2026-02: 붉은 벽돌 블록)
+  block: '#877c66', // 현관 앞마당·쉼터 마당(거리뷰: 올리브 갈색 인터로킹 블록)
+  planter: '#8c6a58', // 둥근 화단 벽돌 턱
   asphalt: '#55585a',
   asphaltLot: '#5c5f61',
   ramp: '#3f4244',
@@ -661,6 +666,8 @@ export function siteTexture(anisotropy: number, ring = false) {
   // 테니스장 북쪽: 코트 단 둘레 포장, 그 너머 120동 앞 길(일반지도 흰 띠 n 66.5~75, OSM 길과 이어짐)
   enRect(-16, 19, 60, 66.5, '#a7a39a')
   enRect(-27, 19, 66.5, 72, C.asphalt)
+  // 119동 뒤 주차장 북쪽 지하주차장 경사로 바닥(아치 지붕 아래)
+  enRect(-43, -16, 94.5, 100.5, C.ramp)
 
   // ── 북쪽: 우리 동 뒤 화단 → 자연석 옹벽 → 보도·2차로·보도 → 울타리 → 테니스장
   const UA = -90
@@ -676,6 +683,19 @@ export function siteTexture(anisotropy: number, ring = false) {
   line(fromUV(UA, NR.mid + 0.13), fromUV(UB, NR.mid + 0.13), 0.12, C.yellow)
   line(fromUV(UA, NR.c0 + 0.3), fromUV(UB, NR.c0 + 0.3), 0.12, C.white)
   line(fromUV(UA, NR.c1 - 0.3), fromUV(UB, NR.c1 - 0.3), 0.12, C.white)
+  // 횡단보도·과속방지턱(거리뷰 2026-02: 우리 동 뒤 계단 앞 횡단보도, 노랑·흰 줄무늬 방지턱 — 자리 ±5m)
+  for (const u0 of [-12, -86]) {
+    uvRect(u0 - 2.6, u0 + 2.6, NR.c0 + 0.2, NR.c1 - 0.2, C.asphalt)
+    for (let v = NR.c0 + 0.5; v < NR.c1 - 0.9; v += 0.95) uvRect(u0 - 2, u0 + 2, v, v + 0.5, 'rgba(228,227,221,0.9)')
+  }
+  for (const u0 of [-77, -46, 72]) {
+    uvRect(u0 - 1.8, u0 + 1.8, NR.c0 + 0.15, NR.c1 - 0.15, C.yellow)
+    for (let v = NR.c0 + 0.6; v < NR.c1 - 0.9; v += 1.5) uvRect(u0 - 1.8, u0 + 1.8, v, v + 0.7, 'rgba(228,227,221,0.9)')
+  }
+  // 돌 축대를 오르는 계단(거리뷰 2026-02: 강돌 옆벽 + 돌계단, 횡단보도 서쪽 — 자리 ±5m)
+  uvRect(-26.9, -23.1, 8.2, NR.s0, '#8d8a80')
+  uvRect(-26.2, -23.8, 8.2, NR.s0, '#a5a299')
+  for (let v = 8.6; v < NR.s0; v += 0.45) line(fromUV(-26.2, v), fromUV(-23.8, v), 0.08, 'rgba(40,40,38,0.35)')
   // 경계석
   line(fromUV(UA, NR.c0), fromUV(UB, NR.c0), 0.18, '#b9b6ae')
   line(fromUV(UA, NR.c1), fromUV(UB, NR.c1), 0.18, '#b9b6ae')
@@ -703,6 +723,45 @@ export function siteTexture(anisotropy: number, ring = false) {
   uvRect(-8.3, 21.9, -13.7, -8.8, C.asphalt)
   poly([fromUV(-24, -13.7), fromUV(23, -13.7), [23, -16.8], [-24, -16.8]], C.asphalt)
   enRect(-32, 67, -22.8, -16.8, C.asphalt)
+  // 우리 동 서쪽 현관(129-2) 앞: 동서 길이 주차줄 서쪽부터 붉은 벽돌 블록 포장이고, 현관 쪽은 올리브 갈색 블록 앞마당(거리뷰 2026-02, 자리 ±3m)
+  {
+    const a = fromUV(-24, -8.8)
+    const b = fromUV(-8.5, -8.8)
+    const b2 = fromUV(-8.5, -13.7)
+    poly([a, b, b2, [b2[0], -16.8], [a[0] - 1, -16.8]], C.block)
+    // 붉은 벽돌 길은 주차줄 서쪽 끝에서 북서로 굽어 올라간다(선형은 OSM 단지 길, 거리뷰에서 왼쪽으로 굽는 모습 확인). 굽이 바깥은 블록 마당
+    enRect(-32, -12, -22.8, -16.8, C.block)
+    c.save()
+    for (const [w, col] of [
+      [6.2, '#b9b6ae'],
+      [5.8, C.brickRed],
+    ] as const) {
+      c.strokeStyle = col
+      c.lineWidth = w
+      c.lineJoin = 'round'
+      c.lineCap = 'butt'
+      c.beginPath()
+      c.moveTo(-28.6, -2.5)
+      c.lineTo(-12.1, -16.1)
+      c.lineTo(-8.5, -19.8)
+      c.stroke()
+    }
+    c.restore()
+    enRect(-12.5, -7.6, -22.8, -16.8, C.brickRed)
+    // 길 건너 쉼터 마당: 블록 포장, 관목 화단, 둥근 벽돌 화단(나무 한 그루)
+    enRect(-30, -10.5, -31.8, -22.8, C.block)
+    enRect(-21.5, -13.5, -31.8, -27.6, C.plant)
+    speckle(-21.5, -13.5, -31.8, -27.6, ['#4b5a3c', '#5a7044', '#486238'], ring ? 20 : 120, 0.4, 1.0)
+    for (const [r, col] of [
+      [1.75, C.planter],
+      [1.3, '#6b6048'],
+    ] as const) {
+      c.fillStyle = col
+      c.beginPath()
+      c.arc(-17.5, -25.2, r, 0, Math.PI * 2)
+      c.fill()
+    }
+  }
   // 126동 앞 보도
   enRect(21.4, 69, -16.8, -14.2, C.brick)
   // 경사로 앞 5칸 바닥, 경사로(지하주차장 입구)
@@ -978,7 +1037,10 @@ export function siteRocks(heightAt: (x: number, z: number) => number) {
       if (edgeDist(e, n) < 2) continue
       // 우리 동 바로 뒤(동 밑동이 옹벽 위에 있다)는 비탈만
       const [x, z] = localToModel(e, n)
-      out.push(x, yAt(e, n) - 0.5, z, 0.32 + 0.22 * r())
+      const k = 0.32 + 0.22 * r()
+      // 축대 계단 자리는 비운다
+      if (Math.abs(toUV(e, n)[0] + 25) < 2.6) continue
+      out.push(x, yAt(e, n) - 0.5, z, k)
     }
   }
   return out
@@ -1062,19 +1124,25 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
   }
 
   // 1) 지하주차장 경사로 아치(일반지도 점선 e −10.5~5.9, n −25.8~−31.8; 거리뷰 nv-2·rv-1·sv-s-w)
-  {
-    const e0 = -10.5
-    const e1 = 5.9
-    const nc = -28.8
+  //    + 119동 뒤 주차장 북쪽의 같은 모양 아치(거리뷰 2026-02: 주차줄 바로 북쪽에 동서로 길게, OSM 고리 길 안쪽 — 자리 ±4m)
+  for (const [e0, e1, nc] of [
+    [-10.5, 5.9, -28.8],
+    [-43, -16, 97.5],
+  ]) {
     const half = 3.0
-    const yb = yAt(e1, nc)
+    // 땅이 기운 곳(북쪽 아치)은 양 끝 높이를 이어 기울인다
+    const yA = yAt(e0, nc)
+    const yB = yAt(e1, nc)
+    const ybAt = (e: number) => yA + ((yB - yA) * (e - e0)) / (e1 - e0)
+    const yb = yB
     const wall = 1.2
     const rise = 2.6
     const seg = 10
     const shell = '#9fb0b9'
     const rib = '#3e4348'
     // 옆 콘크리트 벽
-    for (const s of [-1, 1]) box(e0, e1, nc + s * half - 0.15, nc + s * half + 0.15, yb - 0.3, wall + 0.3, '#d5d3cc')
+    for (let e = e0; e < e1 - 0.01; e += 1.6)
+      for (const s of [-1, 1]) box(e, Math.min(e1, e + 1.6), nc + s * half - 0.15, nc + s * half + 0.15, Math.min(ybAt(e), ybAt(Math.min(e1, e + 1.6))) - 0.3, wall + 0.3 + Math.abs(yB - yA) * (1.6 / (e1 - e0)), '#d5d3cc')
     const arc = (t: number) => {
       const a = Math.PI * t
       return [-Math.cos(a) * half, wall + Math.sin(a) * rise]
@@ -1086,8 +1154,10 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
       for (let e = e0; e < e1 - 0.01; e += 1.6) {
         const ea = e + 0.12
         const eb = Math.min(e1, e + 1.6)
-        quad(M(ea, nc + d0, yb + h0), M(eb, nc + d0, yb + h0), M(eb, nc + d1, yb + h1), M(ea, nc + d1, yb + h1), shell, 0.95 + 0.1 * (i / seg))
-        quad(M(e, nc + d0, yb + h0 + 0.03), M(e + 0.12, nc + d0, yb + h0 + 0.03), M(e + 0.12, nc + d1, yb + h1 + 0.03), M(e, nc + d1, yb + h1 + 0.03), rib, 1)
+        const ya = ybAt(ea)
+        const yc = ybAt(eb)
+        quad(M(ea, nc + d0, ya + h0), M(eb, nc + d0, yc + h0), M(eb, nc + d1, yc + h1), M(ea, nc + d1, ya + h1), shell, 0.95 + 0.1 * (i / seg))
+        quad(M(e, nc + d0, ya + h0 + 0.03), M(e + 0.12, nc + d0, ya + h0 + 0.03), M(e + 0.12, nc + d1, ya + h1 + 0.03), M(e, nc + d1, ya + h1 + 0.03), rib, 1)
       }
     }
     // 입구 쪽 노란·검정 높이 제한 띠
@@ -1252,10 +1322,38 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
     box(68.2, 72.2, -57.8, -53.8, y + 2.7, 0.15, '#d6d3cc')
     hip(67.9, 72.5, -58.1, -53.5, y + 2.85, y + 3.9, '#4d5156')
   }
+  // 7-2) 우리 동 현관 앞길 건너 경비실·둥근 화단 턱·목재 퍼걸러(거리뷰 2026-02: 흰 벽·띠창·진회색 지붕, 붉은 갈색 퍼걸러 — 위치 ±3m)
+  {
+    const y = yAt(-9.5, -24.2)
+    box(-11.3, -7.9, -25.5, -23.1, y, 2.6, '#e8e6df')
+    box(-11.4, -7.8, -25.6, -23.0, y + 1.0, 1.0, '#41505a')
+    hip(-11.9, -7.3, -26.1, -22.9, y + 2.6, y + 3.5, '#4d5156')
+    // 둥근 화단 턱(팔각으로 어림)
+    const yp = yAt(-17.5, -25.2)
+    for (let k = 0; k < 8; k++) {
+      const a0 = (k / 8) * Math.PI * 2
+      const a1 = ((k + 1) / 8) * Math.PI * 2
+      const T: [number, number] = [Math.cos((a0 + a1) / 2 + Math.PI / 2), Math.sin((a0 + a1) / 2 + Math.PI / 2)]
+      const N: [number, number] = [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2)]
+      obox([-17.5, -25.2], T, N, -0.7, 0.7, 1.3, 1.7, yp - 0.2, yp + 0.45, '#8c6a58')
+    }
+    // 퍼걸러: 기둥 넷 + 서까래
+    const yg = yAt(-25.5, -26.5)
+    for (const [e, n] of [
+      [-27.5, -28],
+      [-23.5, -28],
+      [-27.5, -25],
+      [-23.5, -25],
+    ])
+      box(e - 0.12, e + 0.12, n - 0.12, n + 0.12, yg, 2.5, '#8a4f3e')
+    for (let e = -27.7; e <= -23.3; e += 0.55) box(e, e + 0.14, -28.3, -24.7, yg + 2.5, 0.16, '#8a4f3e')
+    box(-27.8, -23.2, -28.15, -27.85, yg + 2.4, 0.12, '#7a4435')
+    box(-27.8, -23.2, -25.15, -24.85, yg + 2.4, 0.12, '#7a4435')
+  }
   // 8) 경사로 캐노피 양옆 생울타리(위성 짙은 띠 — 높이는 유추)
   {
     const yb = yAt(-2, -28.8)
-    box(-10.5, 5.9, -25.6, -24.9, yb - 0.3, 1.2, '#46553a')
+    box(-7.2, 5.9, -25.6, -24.9, yb - 0.3, 1.2, '#46553a')
     box(-10.5, 5.9, -32.7, -32.0, yb - 0.3, 1.2, '#46553a')
   }
 
