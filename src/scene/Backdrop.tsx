@@ -6,7 +6,8 @@ import * as THREE from 'three'
 import { HOUSE_CENTER, SUN_DIR } from './sun'
 import { EYE_HEIGHT, type ViewMode } from './store'
 import type { Quality } from './quality'
-import { HAZE, PANO_R, Y_BOTTOM, Y_TOP, panoramaTexture, skyTexture } from './panorama'
+import { PANO_R, Y_BOTTOM, Y_TOP, panoramaTexture } from './panorama'
+import { NIGHT, skyAt, useDaylight } from './daylight'
 import { branchTexture, branchTreeGeometry, siteTexture, WALL_ROCK_COLORS } from './siteGround'
 import { NORTH_CORE, SOUTH_PIER, apartmentMaterial, apartmentTextures, digitTexture, lowMaterial, lowTexture } from './facades'
 import {
@@ -40,21 +41,111 @@ import {
 
 const SKY_R = 1200
 
+/** 하늘: 고도별 네 가지 색을 잇고, 해 둘레에 노을빛과 해를 그린다 */
+const SKY_VERT = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uZenith;
+uniform vec3 uMid;
+uniform vec3 uLow;
+uniform vec3 uHorizon;
+uniform vec3 uBelow;
+uniform vec3 uSun;
+uniform vec3 uSunColor;
+uniform float uGlow;
+uniform float uDisc;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  float e = degrees(asin(clamp(d.y, -1.0, 1.0)));
+  vec3 col = mix(uHorizon, uLow, smoothstep(0.0, 11.0, e));
+  col = mix(col, uMid, smoothstep(11.0, 36.0, e));
+  col = mix(col, uZenith, smoothstep(36.0, 90.0, e));
+  col = mix(col, uBelow, smoothstep(0.0, -30.0, e));
+  // 노을: 해 쪽 지평선 가까이가 붉게 번진다
+  float s = max(dot(d, uSun), 0.0);
+  float nearHorizon = 1.0 - smoothstep(0.0, 28.0, abs(e));
+  col += uSunColor * uGlow * (0.55 * pow(s, 6.0) + 0.5 * pow(s, 40.0)) * nearHorizon;
+  // 해
+  col = mix(col, uSunColor * 1.4, uDisc * smoothstep(0.99985, 0.99996, s));
+  col += uSunColor * uDisc * 0.25 * pow(s, 900.0);
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`
+
+/** 먼 도시의 밤 불빛: 꺼지는 순서(알파)가 "불 켜진 집 비율"보다 늦은 것만 켠다 */
+const GLOW_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+const GLOW_FRAG = /* glsl */ `
+uniform sampler2D map;
+uniform float uNight;
+uniform float uLit;
+varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(map, vUv);
+  float on = smoothstep(1.0 - uLit - 0.05, 1.0 - uLit + 0.02, t.a) * step(0.002, t.a);
+  gl_FragColor = vec4(t.rgb * on * uNight * 1.6, 1.0);
+  #include <colorspace_fragment>
+}`
+
 export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }) {
   const high = quality === 'high'
   const scene = useThree((s) => s.scene)
 
+  const { hour, season } = useDaylight()
+  const sky = useMemo(() => skyAt(hour, season), [hour, season])
+
   const pano = useMemo(() => {
     const common = { side: THREE.BackSide, toneMapped: false, fog: false, depthWrite: false } as const
+    const tex = high ? panoramaTexture(2048, 448, 8) : panoramaTexture(1024, 224, 2)
+    const color = () => ({ value: new THREE.Color() })
     return {
-      sky: new THREE.MeshBasicMaterial({ ...common, map: skyTexture() }),
-      pano: new THREE.MeshBasicMaterial({
+      sky: new THREE.ShaderMaterial({
+        ...common,
+        vertexShader: SKY_VERT,
+        fragmentShader: SKY_FRAG,
+        uniforms: {
+          uZenith: color(),
+          uMid: color(),
+          uLow: color(),
+          uHorizon: color(),
+          uBelow: color(),
+          uSunColor: color(),
+          uSun: { value: new THREE.Vector3(0, 1, 0) },
+          uGlow: { value: 0 },
+          uDisc: { value: 0 },
+        },
+      }),
+      pano: new THREE.MeshBasicMaterial({ ...common, transparent: true, map: tex.day }),
+      glow: new THREE.ShaderMaterial({
         ...common,
         transparent: true,
-        map: high ? panoramaTexture(2048, 448, 8) : panoramaTexture(1024, 224, 2),
+        blending: THREE.AdditiveBlending,
+        vertexShader: GLOW_VERT,
+        fragmentShader: GLOW_FRAG,
+        uniforms: { map: { value: tex.night }, uNight: NIGHT.uNight, uLit: NIGHT.uLit },
       }),
+      tex,
     }
   }, [high])
+  useEffect(
+    () => () => {
+      pano.sky.dispose()
+      pano.pano.dispose()
+      pano.glow.dispose()
+      pano.tex.day.dispose()
+      pano.tex.night.dispose()
+    },
+    [pano],
+  )
 
   const near = useMemo(() => {
     const an = high ? 8 : 2
@@ -179,12 +270,34 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
   )
 
   // 먼 건물·지형만 아지랑이에 잠기게 — 집은 항상 150m 안이라 영향 없다
+  const fog = useMemo(() => new THREE.Fog('#d3dde3', 240, 2300), [])
   useEffect(() => {
-    scene.fog = new THREE.Fog(HAZE, 240, 2300)
+    scene.fog = fog
     return () => {
       scene.fog = null
     }
-  }, [scene])
+  }, [scene, fog])
+
+  // 시간대: 하늘 색, 창밖 전체의 밝기와 색, 창 불빛
+  useEffect(() => {
+    const u = pano.sky.uniforms
+    u.uZenith.value.copy(sky.zenith)
+    u.uMid.value.copy(sky.mid)
+    u.uLow.value.copy(sky.low)
+    u.uHorizon.value.copy(sky.horizon)
+    u.uBelow.value.copy(sky.below)
+    u.uSunColor.value.copy(sky.sunColor)
+    // 해는 실제 고도에 그린다(그림자용 방향은 지평선 위로 잘라 둔 값이라 따로 구한다)
+    u.uSun.value.copy(sky.sunSky)
+    u.uGlow.value = sky.glow
+    u.uDisc.value = sky.elevation > -1.5 ? 1 : 0
+    fog.color.copy(sky.horizon)
+    NIGHT.uNight.value = sky.night
+    NIGHT.uLit.value = sky.lit
+    const tinted = [...near.mats, near.groundMat, near.roadMat, near.treeMat, near.solidMat, near.siteMat, near.ringMat, near.branchMat, near.propsMat, near.digitMat, pano.pano]
+    for (const h of [near.houseWalls, near.houseRoofs, near.cars]) tinted.push(h.material as THREE.MeshBasicMaterial)
+    for (const mat of tinted) mat.color.copy(sky.grade)
+  }, [sky, pano, near, fog])
 
   const [cx, , cz] = HOUSE_CENTER.toArray()
   return (
@@ -196,6 +309,10 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
         {/* 투명 재질이라 불투명 물체 뒤에 그려지고, 깊이 검사로 가까운 것에 가려진다 */}
         <mesh material={pano.pano} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]}>
           <cylinderGeometry args={[PANO_R, PANO_R, Y_TOP - Y_BOTTOM, 180, 1, true]} />
+        </mesh>
+        {/* 밤 불빛은 파노라마 바로 안쪽에 더해 그린다 */}
+        <mesh material={pano.glow} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]} renderOrder={1} visible={sky.night > 0.001}>
+          <cylinderGeometry args={[PANO_R - 2, PANO_R - 2, Y_TOP - Y_BOTTOM, 180, 1, true]} />
         </mesh>
       </group>
       <mesh geometry={near.ground.terrain} material={near.groundMat} />

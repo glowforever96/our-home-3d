@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { NIGHT } from './daylight'
 
 /**
  * 아파트 입면 — 2026-02 네이버 거리뷰(우리 단지)를 보고 요소별로 그린 텍스처와 세대별 변화 셰이더.
@@ -379,11 +380,18 @@ export function lowTexture(anisotropy: number) {
 export function lowMaterial(map: THREE.Texture) {
   const mat = new THREE.MeshBasicMaterial({ map, vertexColors: true, toneMapped: false })
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = NIGHT.uNight
+    sh.uniforms.uLit = NIGHT.uLit
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_NIGHT)
       .replace('#include <map_fragment>', 'vec4 lowTx = texture2D(map, vMapUv);\ndiffuseColor.rgb *= lowTx.rgb;')
       .replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, lowTx.rgb * dot(vColor.rgb, vec3(0.42)), lowTx.a);',
+        /* glsl */ `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, lowTx.rgb * diffuse * dot(vColor.rgb, vec3(0.42)), lowTx.a);
+        // 밤: 학교·상가는 불 켜진 창이 아파트보다 드물고 일찍 꺼진다
+        float lowOn = step(fhash(floor(vMapUv) * vec2(1.7, 3.1) + 9.0), uLit * 0.55);
+        diffuseColor.rgb += vec3(1.0, 0.86, 0.62) * 0.8 * lowTx.a * lowOn * uNight;`,
       )
   }
   return mat
@@ -416,6 +424,12 @@ uniform float uVScale;
 uniform vec3 uSky;
 varying vec3 vWPos;
 varying float vSh;
+`
+
+/** 창 불빛과 난수 — 아파트·저층 재질이 같이 쓴다 */
+const GLSL_NIGHT = /* glsl */ `
+uniform float uNight;
+uniform float uLit;
 float fhash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
   p += dot(p, p.yx + 33.33);
@@ -441,10 +455,12 @@ export function apartmentMaterial(map: THREE.Texture, pier: readonly [number, nu
     sh.uniforms.uVariants = { value: variants }
     sh.uniforms.uVScale = { value: vScale }
     sh.uniforms.uSky = { value: new THREE.Color('#cfdde4') }
+    sh.uniforms.uNight = NIGHT.uNight
+    sh.uniforms.uLit = NIGHT.uLit
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSh;\nvarying vec3 vWPos;\nvarying float vSh;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSh = aSh;')
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON).replace(
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_COMMON + GLSL_NIGHT).replace(
       '#include <map_fragment>',
       /* glsl */ `
       vec2 uvR = vMapUv;
@@ -496,7 +512,18 @@ export function apartmentMaterial(map: THREE.Texture, pier: readonly [number, nu
       // 저층부 걸레받이: 1층 바닥 둘레 화강석 띠(진회색)
       col = mix(col, vec3(0.52, 0.51, 0.5), step(storey, 0.3) * step(-1.5, storey) * (1.0 - g));
       col *= 1.0 - 0.32 * clamp(shd, 0.0, 1.0);
+      // 하늘 반사는 밤에 어두워진다(재질 색 = 시간대 색이 곱해진다)
       diffuseColor.rgb *= col;
+      // 밤: 방(세대의 1/3 칸)마다 불이 켜진다. 난수가 uLit 보다 작은 방만 → 밤이 깊을수록 차례로 꺼진다
+      if (uNight > 0.001) {
+        float room = floor(tt * 3.0);
+        float hw = fhash(vec2(mi * 3.17 + room * 7.3 + 1.0, fl * 1.91 + 11.0));
+        float kind = fhash(vec2(mi + room * 2.0 + 5.0, fl * 5.3 + 2.0));
+        // 전구색과 주광색(LED) 이 섞여 있고, 집마다 밝기가 다르다. 커튼 친 집은 어둡다
+        vec3 lamp = mix(vec3(1.0, 0.78, 0.5), vec3(0.88, 0.94, 1.0), step(0.5, kind));
+        lamp *= 0.5 + 0.6 * fhash(vec2(mi * 0.3 + room + 3.0, fl * 0.77 + 7.0));
+        diffuseColor.rgb += lamp * g * step(hw, uLit) * uNight;
+      }
       `,
     )
   }

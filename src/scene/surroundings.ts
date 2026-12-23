@@ -973,7 +973,7 @@ export function addForest(mat: THREE.MeshBasicMaterial, forest: THREE.Texture) {
         vec3 fc = texture2D(forestMap, vFor / 12.0).rgb;
         vec3 big = texture2D(forestMap, vFor / 150.0 + 0.37).rgb;
         fc *= 0.85 + 1.4 * (big.g - 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, fc * vShade, smoothstep(0.15, 0.6, vWood));`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, fc * vShade * diffuse, smoothstep(0.15, 0.6, vWood));`,
       )
   }
 }

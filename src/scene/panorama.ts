@@ -104,6 +104,7 @@ export function panoramaTexture(W: number, Hpx: number, anisotropy: number) {
   const img = c.createImageData(W, Hpx)
   const px = img.data
   const far = farHorizon()
+  const cityTops = new Float32Array(W)
 
   const rowElev = new Float32Array(Hpx)
   for (let y = 0; y < Hpx; y++) rowElev[y] = deg(Math.atan(mix(Y_TOP, Y_BOTTOM, (y + 0.5) / Hpx) / PANO_R))
@@ -133,6 +134,7 @@ export function panoramaTexture(W: number, Hpx: number, anisotropy: number) {
     const d = far.dist(az)
     const hz = 1 - Math.exp(-d / 13000) // 대기 원근: 멀수록 푸르고 옅게
     const cityTop = Math.min(eR, -0.12 + fbm(az * 0.7 + 3, 3) * 0.3)
+    cityTops[x] = cityTop
     // 높은 산 앞에 겹치는 가까운 산자락(약 1.5~2km)
     const eF = eR > 1.2 ? cityTop + smooth(eR, 1.2, 3) * (0.3 + eR * (0.25 + 0.3 * noise(az * 0.3)) + fbm(az * 1.1 + 5, 4) * 1.3) : -99
     const rocky = smooth(eR, 3.0, 5.8)
@@ -250,24 +252,53 @@ export function panoramaTexture(W: number, Hpx: number, anisotropy: number) {
   t.colorSpace = THREE.SRGBColorSpace
   t.wrapS = THREE.RepeatWrapping
   t.anisotropy = anisotropy
-  return t
-}
 
-/** 하늘 구 — v 0.5 = 지평선 */
-export function skyTexture() {
-  const cv = document.createElement('canvas')
-  cv.width = 4
-  cv.height = 512
-  const c = cv.getContext('2d')!
-  const g = c.createLinearGradient(0, 0, 0, 512)
-  g.addColorStop(0, '#5f90c2')
-  g.addColorStop(0.3, '#8fb3d6')
-  g.addColorStop(0.44, '#bcd0df')
-  g.addColorStop(0.5, HAZE)
-  g.addColorStop(1, '#b9c1c0')
-  c.fillStyle = g
-  c.fillRect(0, 0, 4, 512)
-  const t = new THREE.CanvasTexture(cv)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
+  // ── 밤 불빛(같은 크기, 낮 그림 위에 더해 그린다). rgb = 빛 색, a = 꺼지는 순서
+  // a 가 클수록 늦게까지 켜져 있다(1 = 가로등처럼 밤새). 셰이더가 "불 켜진 집 비율"과 견줘 켜고 끈다
+  const lights = new Uint8Array(W * Hpx * 4)
+  const dot = (x: number, y: number, col: number[], k: number, rank: number) => {
+    const xi = ((Math.round(x) % W) + W) % W
+    const yi = Math.round(y)
+    if (yi < 0 || yi >= Hpx) return
+    const o = ((Hpx - 1 - yi) * W + xi) * 4
+    // 겹치면 밝은 쪽을 남긴다
+    if (lights[o] + lights[o + 1] + lights[o + 2] > (col[0] + col[1] + col[2]) * k) return
+    lights[o] = col[0] * k
+    lights[o + 1] = col[1] * k
+    lights[o + 2] = col[2] * k
+    lights[o + 3] = Math.max(1, Math.round(rank * 255))
+  }
+  const WARM = [255, 200, 130]
+  const COOL = [225, 238, 255]
+  const SODIUM = [255, 160, 80]
+  // 먼 아파트 단지의 창
+  blocks.forEach((bl, i) => {
+    const y0 = elevRow(bl.eTop)
+    const y1 = elevRow(bl.eBase)
+    const dim = Math.exp(-bl.d / 5000)
+    const n = Math.round(bl.w * 0.7 * (y1 - y0) * 0.3)
+    for (let j = 0; j < n; j++) {
+      const h1 = hash(i * 13.7 + j * 3.3)
+      const h2 = hash(i * 7.1 + j * 9.7)
+      const h3 = hash(i * 2.3 + j * 5.9)
+      dot(bl.x + h1 * bl.w * 0.7, y0 + h2 * (y1 - y0), h3 < 0.5 ? WARM : COOL, (0.55 + 0.45 * hash(j * 1.9 + i)) * (0.35 + 0.65 * dim), 0.02 + 0.93 * hash(i * 5.3 + j * 1.7))
+    }
+  })
+  // 낮은 시가지: 가로등(밤새)·상가·차 불빛이 지평선 가까이에 촘촘하다
+  for (let i = 0; i < W * 5; i++) {
+    const x = hash(i * 1.37 + 0.5) * W
+    const top = cityTops[Math.min(W - 1, Math.floor(x))]
+    const e = top - 0.05 - 3.2 * hash(i * 2.11) ** 2.2
+    if (e < E_MIN) continue
+    const street = hash(i * 4.4) < 0.5
+    const far = 1 - Math.min(1, (top - e) / 3.2)
+    dot(x, elevRow(e), street ? SODIUM : hash(i * 6.2) < 0.6 ? WARM : COOL, (0.35 + 0.5 * hash(i * 8.8)) * (0.5 + 0.5 * far), street ? 1 : 0.02 + 0.93 * hash(i * 3.9))
+  }
+  const night = new THREE.DataTexture(lights, W, Hpx, THREE.RGBAFormat)
+  night.colorSpace = THREE.SRGBColorSpace
+  night.wrapS = THREE.RepeatWrapping
+  night.magFilter = THREE.LinearFilter
+  night.minFilter = THREE.LinearFilter
+  night.needsUpdate = true
+  return { day: t, night }
 }

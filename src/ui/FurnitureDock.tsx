@@ -6,6 +6,7 @@ import { CATALOG, CATEGORIES, KIND, type Category, type FurnitureKind } from '..
 import { furniture, useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
+import { TimeButton, TimePanel } from './TimeOfDay'
 
 const STEP = Math.PI / 12 // 15°
 const SYNC = { loading: '', saving: '저장 중…', saved: '저장됨', error: '저장 실패' } as const
@@ -80,6 +81,7 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
 export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode: (m: ViewMode) => void; touch: boolean }) {
   const { items, selected, note, sync, editor } = useFurniture()
   const [open, setOpen] = useState(false)
+  const [timeOpen, setTimeOpen] = useState(false)
   // 저장 표시는 이 화면에서 뭔가 바꾼 뒤에만. 처음 불러온 직후의 '저장됨'은 알릴 것이 없다
   const [changed, setChanged] = useState(false)
   if (sync === 'saving' && !changed) setChanged(true)
@@ -97,12 +99,15 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target instanceof HTMLInputElement) return
+      // 글자를 치는 칸에서는 단축키를 쓰지 않는다(시간 슬라이더는 글자 칸이 아니니 그대로 받는다)
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (e.target instanceof HTMLInputElement && e.target.type !== 'range')) return
       const id = furniture.get().selected
       if (e.code === 'KeyV') onMode(mode === 'walk' ? 'orbit' : 'walk')
       else if (e.code === 'KeyF') toggle()
+      else if (e.code === 'KeyT') setTimeOpen((v) => !v)
       else if (e.code === 'Escape') {
         setOpen(false)
+        setTimeOpen(false)
         furniture.cancel()
       } else if (!id) return
       else if (e.code === 'Enter') furniture.place()
@@ -142,6 +147,8 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
 
       {open && editor && <CatalogDialog mode={mode} onClose={() => setOpen(false)} />}
 
+      {timeOpen && <TimePanel />}
+
       <div className="dock-row">
         <div className="chip seg" role="group" aria-label="시점">
           <button aria-pressed={mode === 'walk'} onClick={() => onMode('walk')}>
@@ -156,6 +163,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           가구 목록
           {!touch && <Kbd>F</Kbd>}
         </button>
+        <TimeButton open={timeOpen} onToggle={() => setTimeOpen((v) => !v)} touch={touch} />
         {showSync && (
           <span
             className="chip sync"

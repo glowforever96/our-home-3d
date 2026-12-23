@@ -14,7 +14,8 @@ import { applyPlanAO, makePlanAO } from './planAO'
 import { Player } from './Player'
 import type { Quality } from './quality'
 import type { ViewMode } from './store'
-import { HOUSE_CENTER, SUN_DIR } from './sun'
+import { HOUSE_CENTER } from './sun'
+import { skyAt, useDaylight, type Sky } from './daylight'
 
 function HouseMesh({ model }: { model: HouseModel }) {
   const ao = useMemo(() => makePlanAO(model.blockers), [model])
@@ -91,15 +92,19 @@ function CeilingFan() {
 }
 
 /** 실내 반사광 느낌: RoomEnvironment 를 PMREM 으로 구워 은은한 IBL 로 쓴다 */
-function Environment() {
+function Environment({ sky }: { sky: Sky }) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
+  // 밤에는 주변 반사광과 노출도 따라 바뀐다
+  useEffect(() => {
+    scene.environmentIntensity = sky.envIntensity
+    gl.toneMappingExposure = sky.exposure
+  }, [gl, scene, sky])
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
     const room = new RoomEnvironment()
     const env = pmrem.fromScene(room, 0.04).texture
     scene.environment = env
-    scene.environmentIntensity = 0.32
     room.dispose()
     pmrem.dispose()
     return () => {
@@ -110,7 +115,7 @@ function Environment() {
   return null
 }
 
-function Sun({ quality }: { quality: Quality }) {
+function Sun({ quality, sky }: { quality: Quality; sky: Sky }) {
   const light = useRef<THREE.DirectionalLight>(null)
   const gl = useThree((s) => s.gl)
   const high = quality === 'high'
@@ -142,13 +147,17 @@ function Sun({ quality }: { quality: Quality }) {
     cam.far = 60
     cam.updateProjectionMatrix()
   }, [])
-  const pos = HOUSE_CENTER.clone().addScaledVector(SUN_DIR, 30)
+  const pos = HOUSE_CENTER.clone().addScaledVector(sky.sunDir, 30)
+  // 해가 움직이면 그림자를 바로 다시 그린다(평소에는 1초에 한 번)
+  useEffect(() => {
+    gl.shadowMap.needsUpdate = true
+  }, [gl, sky])
   return (
     <directionalLight
       ref={light}
       position={pos}
-      intensity={4.2}
-      color="#fff1dc"
+      intensity={sky.sunIntensity}
+      color={sky.sunColor}
       castShadow
       shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
       shadow-radius={high ? 4 : 2}
@@ -158,17 +167,29 @@ function Sun({ quality }: { quality: Quality }) {
   )
 }
 
-function Lights({ quality }: { quality: Quality }) {
+function Lights({ quality, sky }: { quality: Quality; sky: Sky }) {
   return (
     <>
-      <hemisphereLight args={['#eef4fb', '#cdbb9f', 0.5]} />
-      <ambientLight intensity={0.06} />
+      <hemisphereLight color={sky.hemiSky} groundColor={sky.hemiGround} intensity={sky.hemiIntensity} />
+      <ambientLight intensity={sky.ambient} />
       {/* 화질이 바뀌면 그림자 맵 크기를 새로 잡도록 다시 만든다 */}
-      <Sun key={quality} quality={quality} />
+      <Sun key={quality} quality={quality} sky={sky} />
       {/* 방마다 따뜻한 보조등(그림자 없음) */}
       {roomLights.map(([x, y, k], i) => (
-        <pointLight key={i} position={[x / 1000, (H - 700) / 1000, y / 1000]} intensity={1.15 * k} distance={7} decay={1.6} color="#fff3e2" />
+        <pointLight key={i} position={[x / 1000, (H - 700) / 1000, y / 1000]} intensity={1.15 * k * sky.lamps} distance={7} decay={1.6} color="#fff3e2" />
       ))}
+    </>
+  )
+}
+
+/** 시간대에 따라 바뀌는 빛 */
+function Daylit({ quality }: { quality: Quality }) {
+  const { hour, season } = useDaylight()
+  const sky = useMemo(() => skyAt(hour, season), [hour, season])
+  return (
+    <>
+      <Environment sky={sky} />
+      <Lights quality={quality} sky={sky} />
     </>
   )
 }
@@ -207,8 +228,7 @@ export function HouseScene({
       style={{ touchAction: 'none' }}
     >
       <Backdrop mode={mode} quality={quality} />
-      <Environment />
-      <Lights quality={quality} />
+      <Daylit quality={quality} />
       <HouseMesh model={model} />
       <Fixtures />
       <CeilingFan />
