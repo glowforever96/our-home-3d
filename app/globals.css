@@ -530,11 +530,14 @@ button:focus-visible {
 }
 
 /* 가구 목록 창: 제목·탭·닫기는 그대로 있고 목록만 움직인다 */
-.cat-sheet {
+.af-sheet.cat-sheet {
+  /* 화면을 꽉 채우지 않게: 위아래로 집이 보이고, 상태 표시줄에 가리지 않는다 */
+  max-height: min(600px, 70dvh);
   overflow: hidden;
 }
 
 .cat-tabs {
+  flex: none;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -714,7 +717,7 @@ button:focus-visible {
   z-index: 10;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
   background: rgba(0, 0, 0, 0.45);
 }
 
