@@ -676,9 +676,10 @@ export function siteTexture(anisotropy: number, ring = false) {
   speckle(UA, UB, 6.3, NR.wallTop, ['#4b5a3c', '#5a7044', '#545e44'], 1400, 0.4, 1.1, true)
   uvRect(UA, UB, NR.wallTop, NR.s0, C.rock)
   speckle(UA, UB, NR.wallTop, NR.s0, ['#5a5955', '#86847e', '#4c4b48', '#9a968e', '#4f5a40'], 3000, 0.4, 1.3, true)
-  uvRect(UA, UB, NR.s0, NR.c0, C.brickN)
+  // 보도 색(거리뷰 2026-02): 축대 쪽은 짙은 회색 블록, 울타리 쪽은 붉은 갈색 벽돌
+  uvRect(UA, UB, NR.s0, NR.c0, '#7d7870')
   uvRect(UA, UB, NR.c0, NR.c1, C.asphalt)
-  uvRect(UA, UB, NR.c1, NR.s1, C.brickN)
+  uvRect(UA, UB, NR.c1, NR.s1, '#8c6e62')
   line(fromUV(UA, NR.mid - 0.13), fromUV(UB, NR.mid - 0.13), 0.12, C.yellow)
   line(fromUV(UA, NR.mid + 0.13), fromUV(UB, NR.mid + 0.13), 0.12, C.yellow)
   line(fromUV(UA, NR.c0 + 0.3), fromUV(UB, NR.c0 + 0.3), 0.12, C.white)
@@ -1392,7 +1393,7 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
     }
   }
 
-  // 4) 북쪽 길 바깥 보도의 목재 울타리(sv-n-n·sv-n-e·sv-n-w: 높이 1.2m, 기둥 + 가로대)
+  // 4) 북쪽 길 바깥 보도의 목재 울타리(sv-n-n·sv-n-e·sv-n-w: 높이 1.25m, 기둥 + 가로대)
   {
     const v = NR.s1 - 0.1
     for (let u = -80; u < 120; u += 2) {
@@ -1401,9 +1402,39 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
       if (edgeDist(ea, na) < 0 || edgeDist(eb, nb) < 0) continue
       const ya = yAt(ea, na)
       const yb = yAt(eb, nb)
-      quad(M(ea, na, ya + 0.15), M(eb, nb, yb + 0.15), M(eb, nb, yb + 1.2), M(ea, na, ya + 1.2), '#6a5241')
+      // 아래 절반은 옅은 격자, 위 절반은 갈색 가로 널(거리뷰 2026-02)
+      quad(M(ea, na, ya + 0.15), M(eb, nb, yb + 0.15), M(eb, nb, yb + 0.72), M(ea, na, ya + 0.72), '#a9a67e')
+      quad(M(ea, na, ya + 0.72), M(eb, nb, yb + 0.72), M(eb, nb, yb + 1.25), M(ea, na, ya + 1.25), '#6a4a3a')
       const [ep, np] = fromUV(u + 0.1, v - 0.08)
       box(ep - 0.07, ep + 0.07, np - 0.07, np + 0.07, ya, 1.35, '#2e2b29')
+    }
+  }
+
+  // 10) 테니스장 그물 울타리(거리뷰 2026-02: 북쪽에서 짙은 초록 그물 울타리, 높이 3.5m쯤. 그물은 비쳐 보여 기둥·가로대만 세운다 — 북쪽 변만 확인, 동·서 변은 유추. 남쪽 변은 길에서 보이지 않아 두지 않는다)
+  {
+    // 코트 바닥이 동쪽으로 1.4m쯤 내려가므로 기둥·가로대 높이를 자리마다 잡는다
+    const H = 3.5
+    const G = '#2f5a48'
+    const E0 = -14.6
+    const E1 = 17.7
+    const N0 = 38.1
+    const N1 = 60
+    const step = (E1 - E0) / 11
+    for (let i = 0; i <= 11; i++) {
+      const e = E0 + step * i
+      const ya = yAt(e, N1)
+      box(e - 0.05, e + 0.05, N1 - 0.05, N1 + 0.05, ya, H, G)
+      if (i === 11) break
+      const yb = yAt(e + step, N1)
+      for (const h of [0.1, H / 2, H - 0.06]) quad(M(e, N1, ya + h), M(e + step, N1, yb + h), M(e + step, N1, yb + h + 0.06), M(e, N1, ya + h + 0.06), G)
+    }
+    for (const e of [E0, E1]) {
+      const y = yAt(e, 49)
+      for (let i = 0; i < 7; i++) {
+        const n = N0 + ((N1 - N0) / 7) * i
+        box(e - 0.05, e + 0.05, n - 0.05, n + 0.05, y, H, G)
+      }
+      for (const h of [0.1, H / 2, H - 0.06]) box(e - 0.03, e + 0.03, N0, N1, y + h, 0.06, G)
     }
   }
 

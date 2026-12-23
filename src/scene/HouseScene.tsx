@@ -58,12 +58,8 @@ function HouseMesh({ model }: { model: HouseModel }) {
   )
 }
 
-/** 거실 실링팬 (지름 1260) */
+/** 거실 실링팬 (지름 1260) — 돌리지 않고 세워 둔다 */
 function CeilingFan() {
-  const blades = useRef<THREE.Group>(null)
-  useFrame((_, dt) => {
-    if (blades.current) blades.current.rotation.y += dt * 1.4
-  })
   const [x, y] = ceilingFan
   return (
     <group position={[x / 1000, H / 1000, y / 1000]}>
@@ -71,7 +67,7 @@ function CeilingFan() {
         <cylinderGeometry args={[0.015, 0.015, 0.18, 12]} />
         <meshStandardMaterial color="#e9e6df" />
       </mesh>
-      <group ref={blades} position={[0, -0.2, 0]}>
+      <group position={[0, -0.2, 0]}>
         <mesh>
           <cylinderGeometry args={[0.1, 0.085, 0.07, 24]} />
           <meshStandardMaterial color="#f1efea" roughness={0.5} />
