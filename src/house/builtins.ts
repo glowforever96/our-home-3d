@@ -155,21 +155,7 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
   doors('n', 'cabCream', FC, [1815, 2322, 2829], UPF, H - 3)
   carcass('n', 'cabCream', 2849, FC, 3784, FW - 1, UPF, H)
   doors('n', 'cabCream', FC, [2849, 3316, 3784], UPF, H - 3)
-  // 비스포크 키친핏 4도어 914x1860x918 — 상 양문 + 하 2도어, 가운데 가로 홈이 손잡이
-  box({ d: 'fridge', nz: 'reveal' }, 1865, 5052, 2779, 5880, 12, 1860)
-  for (const [z0, z1] of [
-    [12, 885],
-    [915, 1860],
-  ]) {
-    box('fridge', 1867, 4982, 2320, 5052, z0, z1)
-    box('fridge', 2324, 4982, 2777, 5052, z0, z1)
-  }
-  // 김치냉장고 4도어 835x1860x838 — 상 양문 + 하 서랍 2
-  box({ d: 'fridge', nz: 'reveal' }, 2899, 5122, 3734, 5880, 12, 1860)
-  box('fridge', 2901, 5062, 3314, 5122, 915, 1860)
-  box('fridge', 3318, 5062, 3732, 5122, 915, 1860)
-  box('fridge', 2901, 5062, 3732, 5122, 455, 885)
-  box('fridge', 2901, 5062, 3732, 5122, 12, 445)
+  // 냉장고(914x1860x918)·김치냉장고(835x1860x838) 자리는 비워 둔다 — 실물 모델로 따로 넣는다
   // 키큰장 640: 하부 도어 | 밥솥칸 | 오븐칸(조슈아라이트 내부) | 상부 도어(내부 분전함 — 문 안쪽이라 생략)
   carcass('n', 'cabCream', 3784, FC, 4424, FW - 1, KICK, 760)
   box('cabCream', 3784, FF + 50, 4424, FF + 68, 0, KICK)
@@ -181,7 +167,10 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
   for (const z of [782, 1220, 1605]) box('joshua', 3802, FF, 4406, 5700, z - 20, z)
   carcass('n', 'cabCream', 3784, FC, 4424, FW - 1, 1605, H)
   doors('n', 'cabCream', FC, [3784, 4104, 4424], 1605, H - 3)
-  block(1795, 4982, 4424, FW)
+  // 가전 자리는 막지 않는다(칸막이와 키큰장만)
+  block(1795, FF, 1815, FW)
+  block(2829, FF, 2849, FW)
+  block(3784, FF, 4424, FW)
 
   // ═════════ 현관 신발장 1330x350 (행잉·조명형, A0.18) — 서쪽 벽에 붙어 동쪽을 본다
   // 문짝 콘크리트화이트(터치), 가운데 오픈칸 베이네츄럴오크, 상·하 간접조명. 남쪽 1칸은 통문
@@ -253,12 +242,9 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
   for (const z of [106, 570, 1035, 1500, 1958]) shelf(NP[0], NP[1], ny0, ny1, z)
   shelf(NP[1], NP[2], ny0, ny1, 2058)
   for (let i = 2; i < 5; i++) for (const z of DRESS_SHELF_Z) shelf(NP[i], NP[i + 1], ny0, ny1, z)
-  // 에어드레서 595x1960x595 (빌트인 칸)
-  carcass('s', 'styler', 7200, 100, 7795, 680, 0, 1960)
-  panel('s', 'styler', 680, 7200, 7795, 0, 1960, 15)
-  box('black', 7455, 695, 7540, 697, 1480, 1510)
-  block(6600, 100, 10280, ny1)
-  block(7200, 100, 7795, 697)
+  // 에어드레서(595x1960x595) 칸은 비워 둔다 — 실물 모델로 따로 넣는다
+  block(6600, 100, NP[1] + 12.5, ny1)
+  block(NP[2] - 12.5, 100, 10280, ny1)
   // 파티션 쪽 2310: 화장대 | 행거 2칸(상단 옷봉 + 2단 서랍장)
   const [sy0, sy1] = DRESS_S_Y
   const SP = DRESS_S_POSTS

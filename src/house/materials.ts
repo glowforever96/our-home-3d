@@ -145,7 +145,6 @@ export function makeMaterials(): Record<string, THREE.Material> {
     counter: std('#e7e0d2', 0.3),
     steel: std('#c4c6c8', 0.3, { metalness: 0.85 }),
     steelWarm: std('#d9d6cf', 0.4, { metalness: 0.35 }),
-    styler: std('#d8d2c8', 0.25, { metalness: 0.3 }),
     porcelain: std('#fbfbf9', 0.15),
     tubInner: std('#dfe2e1', 0.2),
     // 실시간 반사가 없어 금속성 거울은 짙은 회색 판으로 보인다 → 밝은 은빛 면 + 광택 정도로 표현
@@ -199,7 +198,6 @@ export function makeMaterials(): Record<string, THREE.Material> {
         cabSilky: std('#f1ece3', 0.55), // 실키화이트
         cabConcrete: std('#e2dad2', 0.78), // 콘크리트화이트
         reveal: std('#5f5a54', 1), // 문짝 사이 그림자 줄
-        fridge: std('#e8e4dc', 0.28, { metalness: 0.1 }), // 비스포크 키친핏(색상 미확인)
         sinkSteel: std('#b9b9b6', 0.42, { metalness: 1 }),
         hoodMesh: std('#aeb0b0', 0.6, { metalness: 0.7 }),
         nickel: std('#b9b6ae', 0.4, { metalness: 1 }),
