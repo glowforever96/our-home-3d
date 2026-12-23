@@ -224,6 +224,105 @@ const STALLS: Stalls[] = [
   { o: [79.9, 27], row: [0, 1], depth: [1, 0], count: 12, blue: [10, 11] },
 ]
 
+// ── 자리 판정 도우미(나무·길가 주차·생울타리가 같이 쓴다)
+const complexRoads = (osm.roads as { w: number; pts: [number, number][] }[]).filter((r) => r.w >= 4)
+const carriageOf = (w: number) => (w >= 10 ? 14 : w >= 6 ? 8.6 : 5.5)
+const segDist = (e: number, n: number, a: readonly [number, number], b: readonly [number, number]) => {
+  const de = b[0] - a[0]
+  const dn = b[1] - a[1]
+  const f = THREE.MathUtils.clamp(((e - a[0]) * de + (n - a[1]) * dn) / (de * de + dn * dn || 1), 0, 1)
+  return Math.hypot(e - a[0] - de * f, n - a[1] - dn * f)
+}
+/** 차도 위인가(margin = 차도 가장자리에서 더 띄울 거리). skip = 빼고 볼 길 */
+const onRoad = (e: number, n: number, margin = 0.4, skip?: unknown) => {
+  for (const r of complexRoads) {
+    if (r === skip) continue
+    const half = carriageOf(r.w) / 2 + margin
+    for (let i = 0; i + 1 < r.pts.length; i++) if (segDist(e, n, r.pts[i], r.pts[i + 1]) < half) return true
+  }
+  return false
+}
+/** 외곽선 안이거나 grow 안쪽으로 가까운가 */
+const inPoly = (e: number, n: number, pts: [number, number][], grow: number) => {
+  let inside = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [ae, an] = pts[i]
+    const [be, bn] = pts[j]
+    if (an > n !== bn > n && e < ((be - ae) * (n - an)) / (bn - an) + ae) inside = !inside
+    if (segDist(e, n, pts[i], pts[j]) < grow) return true
+  }
+  return inside
+}
+/** 손으로 그린 차도(siteTexture 의 동서 길 두 줄) */
+const onDrawnDrive = (e: number, n: number) => (e > -33 && e < 68 && n > -23.8 && n < -15.8) || (e > 17 && e < 101 && n > -67 && n < -59.5)
+/** 확인된 주차 줄(STALLS)을 감싸는 상자 [e0, e1, n0, n1] */
+const stallBoxes = (grow: number) =>
+  STALLS.map((l) => {
+    const w = l.w ?? 2.5
+    const far: [number, number] = [l.o[0] + l.row[0] * w * l.count + l.depth[0] * 5.2, l.o[1] + l.row[1] * w * l.count + l.depth[1] * 5.2]
+    return [Math.min(l.o[0], far[0]) - grow, Math.max(l.o[0], far[0]) + grow, Math.min(l.o[1], far[1]) - grow, Math.max(l.o[1], far[1]) + grow]
+  })
+/** 지도·위성·거리뷰로 하나하나 그린 구역(우리 동 둘레, 테니스장, 125동 동쪽 주차장) — 전형 배치를 덧대지 않는다 */
+const inAuthored = (e: number, n: number) => (e > -40 && e < 100 && n > -80 && n < 30) || (e > -30 && e < 22 && n > 30 && n < 66) || (e > 58 && e < 88 && n > 22 && n < 64)
+
+/** 두 주차 칸(2.5 × 5.1m 네모)이 겹치는가 — 분리축 판정. 나란한 옆 칸(2.5m 간격)은 겹치지 않는 것으로 본다 */
+const stallsOverlap = (e: number, n: number, de: number, dn: number, q: readonly [number, number, number, number]) => {
+  const HW = 1.2
+  const HD = 2.55
+  const ce = q[0] - e
+  const cn = q[1] - n
+  for (const [ae, an] of [[de, dn], [-dn, de], [q[2], q[3]], [-q[3], q[2]]]) {
+    const r1 = HD * Math.abs(de * ae + dn * an) + HW * Math.abs(-dn * ae + de * an)
+    const r2 = HD * Math.abs(q[2] * ae + q[3] * an) + HW * Math.abs(-q[3] * ae + q[2] * an)
+    if (Math.abs(ce * ae + cn * an) >= r1 + r2) return false
+  }
+  return true
+}
+
+let roadStallCache: [number, number, number, number][] | null = null
+/**
+ * 단지 안 길가 직각 주차 칸 [e, n, 안쪽 방향 e, n] — 이 단지는 지상 주차가 길 양쪽에 줄지어 있다(거리뷰 128·126동 앞).
+ * 이웃 동 쪽은 칸 자리를 하나하나 확인하지 못해 길을 따라 전형으로 놓는다(미확인)
+ */
+function roadStalls() {
+  if (roadStallCache) return roadStallCache
+  const out: [number, number, number, number][] = []
+  const boxes = stallBoxes(5)
+  const apts = aptsInRing()
+  for (const r of complexRoads) {
+    if (r.w >= 6) continue
+    const off = carriageOf(r.w) / 2 + 2.7
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i]
+      const b = r.pts[i + 1]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      if (len < 5) continue
+      const T = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+      for (const sd of [-1, 1]) {
+        const N = [-T[1] * sd, T[0] * sd]
+        for (let d = 1.6; d + 1.25 < len; d += 2.5) {
+          const e = a[0] + T[0] * d + N[0] * off
+          const n = a[1] + T[1] * d + N[1] * off
+          // 칸 머리 쪽 끝점도 같이 본다
+          const he = e + N[0] * 2.4
+          const hn = n + N[1] * 2.4
+          if (inAuthored(e, n) || ringDist(e, n) < 4 || inYard(e, n)) continue
+          if (onRoad(e, n, 2.2, r) || onRoad(he, hn, 0.6, r) || onRoad(e, n, -0.6)) continue
+          if (boxes.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1)) continue
+          if (apts.some((o) => inPoly(he, hn, o.pts, 2.2) || inPoly(e, n, o.pts, 2.2))) continue
+          // 칸 네 귀가 어느 차도(굽은 제 길 포함)에도 걸치지 않게
+          if ([-1.2, 1.2].some((s) => [-2.5, 2.5].some((t) => onRoad(e + T[0] * s + N[0] * t, n + T[1] * s + N[1] * t, -0.15)))) continue
+          if (neighbourEntrances().some((en) => Math.hypot(e - en.p[0], n - en.p[1]) < 9.5)) continue
+          if (out.some((q) => stallsOverlap(e, n, N[0], N[1], q))) continue
+          out.push([e, n, N[0], N[1]])
+        }
+      }
+    }
+  }
+  roadStallCache = out
+  return out
+}
+
 type Kind = 'tree' | 'pine'
 /** 수관 자리(위성에서 수관이 보이는 곳, 거리뷰로 종류 확인) [e, n, 크기, 종류] */
 function treeSpots(): [number, number, number, Kind][] {
@@ -337,40 +436,8 @@ function treeSpots(): [number, number, number, Kind][] {
   // 이웃 동 둘레 화단의 나무 — 위성에서 동 사이가 수관으로 덮여 있고, 거리뷰(128·126·127동 앞, 2026-02)에서
   // 벽에서 3~4m 떨어져 큰 낙엽수·소나무·둥근 소나무가 줄지어 있다. 자리 하나하나는 전형 적용(미확인)
   const authored = t.length
-  const roads = (osm.roads as { w: number; pts: [number, number][] }[]).filter((r) => r.w >= 4)
-  const onRoad = (e: number, n: number) => {
-    for (const r of roads) {
-      const half = (r.w >= 10 ? 14 : r.w >= 6 ? 8.6 : 5.5) / 2 + 0.4
-      for (let i = 0; i + 1 < r.pts.length; i++) {
-        const [ae, an] = r.pts[i]
-        const [be, bn] = r.pts[i + 1]
-        const de = be - ae
-        const dn = bn - an
-        const f = THREE.MathUtils.clamp(((e - ae) * de + (n - an) * dn) / (de * de + dn * dn || 1), 0, 1)
-        if (Math.hypot(e - ae - de * f, n - an - dn * f) < half) return true
-      }
-    }
-    return false
-  }
-  const inPoly = (e: number, n: number, pts: [number, number][], grow: number) => {
-    let inside = false
-    let near = false
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [ae, an] = pts[i]
-      const [be, bn] = pts[j]
-      if (an > n !== bn > n && e < ((be - ae) * (n - an)) / (bn - an) + ae) inside = !inside
-      const de = be - ae
-      const dn = bn - an
-      const f = THREE.MathUtils.clamp(((e - ae) * de + (n - an) * dn) / (de * de + dn * dn || 1), 0, 1)
-      if (Math.hypot(e - ae - de * f, n - an - dn * f) < grow) near = true
-    }
-    return inside || near
-  }
-  const lots = STALLS.map((l) => {
-    const w = l.w ?? 2.5
-    const far: [number, number] = [l.o[0] + l.row[0] * w * l.count + l.depth[0] * 5.2, l.o[1] + l.row[1] * w * l.count + l.depth[1] * 5.2]
-    return [Math.min(l.o[0], far[0]) - 4, Math.max(l.o[0], far[0]) + 4, Math.min(l.o[1], far[1]) - 4, Math.max(l.o[1], far[1]) + 4]
-  })
+  const lots = stallBoxes(4)
+  const parked = roadStalls()
   const apts = aptsInRing()
   for (const [bi, b] of apts.entries()) {
     if (b.name === '129') continue
@@ -392,9 +459,8 @@ function treeSpots(): [number, number, number, Kind][] {
         const e = a[0] + T[0] * sAlong + N[0] * off
         const n = a[1] + T[1] * sAlong + N[1] * off
         if (ringDist(e, n) < 3 || inYard(e, n) || onRoad(e, n)) continue
-        if (lots.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1)) continue
-        // 손으로 그린 차도(siteTexture 의 동서 길 두 줄) 위는 피한다
-        if ((e > -33 && e < 68 && n > -23.8 && n < -15.8) || (e > 17 && e < 101 && n > -67 && n < -59.5)) continue
+        if (lots.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1) || onDrawnDrive(e, n)) continue
+        if (parked.some((q) => Math.hypot(e - q[0], n - q[1]) < 3.6)) continue
         if (apts.some((o) => o !== b && inPoly(e, n, o.pts, 2.5))) continue
         if (neighbourEntrances().some((en) => Math.hypot(e - en.p[0], n - en.p[1]) < 4.5)) continue
         if (t.slice(0, authored).some((o) => Math.hypot(e - o[0], n - o[1]) < 5.5)) continue
@@ -546,6 +612,13 @@ export function siteTexture(anisotropy: number, ring = false) {
     stroke(carriage, C.asphalt)
   }
 
+  // 길가 직각 주차 칸(roadStalls): 아스팔트 바닥 + 흰 칸 선
+  for (const [e, n, de, dn] of roadStalls()) {
+    const P = (s2: number, d: number): [number, number] => [e - dn * s2 + de * d, n + de * s2 + dn * d]
+    poly([P(-1.27, -2.75), P(1.27, -2.75), P(1.27, 2.6), P(-1.27, 2.6)], C.asphaltLot)
+    line(P(-1.25, -2.6), P(-1.25, 2.5), 0.12, 'rgba(228,227,221,0.75)')
+    line(P(1.25, -2.6), P(1.25, 2.5), 0.12, 'rgba(228,227,221,0.75)')
+  }
   // 현관 앞마당(계단·경사로 자리, 벽돌) — 129·128·127 현관 거리뷰
   for (const en of neighbourEntrances()) {
     const [pe, pn] = en.p
@@ -891,7 +964,7 @@ export function siteRocks(heightAt: (x: number, z: number) => number) {
 }
 export const WALL_ROCK_COLORS = ['#66655f', '#76746e', '#5a5955', '#84827b', '#6e6c66']
 
-/** 확인된 주차칸 안에만 차(빈칸은 장애인칸 위주로 남긴다 — 점유율은 유추) [x, y, z, 회전, 색 난수] */
+/** 주차칸 안에만 차: 우리 동 둘레는 확인된 칸(STALLS), 이웃 동 쪽은 길가 전형 칸(roadStalls, 미확인). 빈칸은 장애인칸 위주로 남긴다 — 점유율은 유추 [x, y, z, 회전, 색 난수] */
 export function siteCars(heightAt: (x: number, z: number) => number) {
   const yAt = makeYAt(heightAt)
   const out: number[] = []
@@ -912,6 +985,16 @@ export function siteCars(heightAt: (x: number, z: number) => number) {
       const [x2, z2] = localToModel(e + st.depth[0], n + st.depth[1])
       out.push(x, yAt(e, n) + 0.02, z, Math.atan2(-(z2 - z), x2 - x), col)
     }
+  }
+  // 길가 주차(전형 배치) — 머리를 안쪽으로 한 차와 뒤로 댄 차가 섞인다
+  for (const [e, n, de, dn] of roadStalls()) {
+    const occ = r()
+    const col = r()
+    if (occ > 0.78) continue
+    const flip = r() < 0.35 ? -1 : 1
+    const [x, z] = localToModel(e, n)
+    const [x2, z2] = localToModel(e + de * flip, n + dn * flip)
+    out.push(x, yAt(e, n) + 0.02, z, Math.atan2(-(z2 - z), x2 - x), col)
   }
   return out
 }
@@ -1153,6 +1236,41 @@ export function siteProps(heightAt: (x: number, z: number) => number) {
     const yb = yAt(-2, -28.8)
     box(-10.5, 5.9, -25.6, -24.9, yb - 0.3, 1.2, '#46553a')
     box(-10.5, 5.9, -32.7, -32.0, yb - 0.3, 1.2, '#46553a')
+  }
+
+  // 9) 이웃 동 둘레 화단 가장자리 생울타리(거리뷰 128·127동 앞: 허리 높이 관목 띠가 보도와 화단을 가른다 — 자리는 전형 적용)
+  {
+    const boxes = stallBoxes(2)
+    const parked = roadStalls()
+    const apts = aptsInRing()
+    for (const b of apts) {
+      if (b.name === '129') continue
+      const ce = b.pts.reduce((q, v) => q + v[0], 0) / b.pts.length
+      const cn = b.pts.reduce((q, v) => q + v[1], 0) / b.pts.length
+      for (let i = 0; i < b.pts.length; i++) {
+        const a = b.pts[i]
+        const q = b.pts[(i + 1) % b.pts.length]
+        const len = Math.hypot(q[0] - a[0], q[1] - a[1])
+        if (len < 9) continue
+        const T: [number, number] = [(q[0] - a[0]) / len, (q[1] - a[1]) / len]
+        let N: [number, number] = [T[1], -T[0]]
+        if (((a[0] + q[0]) / 2 - ce) * N[0] + ((a[1] + q[1]) / 2 - cn) * N[1] < 0) N = [-N[0], -N[1]]
+        for (let d = -2; d < len + 2; d += 2) {
+          const e = a[0] + T[0] * (d + 1) + N[0] * 4.6
+          const n = a[1] + T[1] * (d + 1) + N[1] * 4.6
+          if (inAuthored(e, n) || ringDist(e, n) < 3 || inYard(e, n) || onRoad(e, n, 0.8)) continue
+          if (boxes.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1)) continue
+          if (parked.some((p) => Math.hypot(e - p[0], n - p[1]) < 3.4)) continue
+          if (apts.some((o) => (o !== b ? inPoly(e, n, o.pts, 3) : inPoly(e, n, o.pts, 1.2)))) continue
+          // 손으로 그린 북쪽 길 띠(돌 축대 ~ 바깥 보도)에는 세우지 않는다
+          const [hu, hv] = toUV(e, n)
+          if (hu > -90 && hu < 130 && hv > NR.wallTop - 0.5 && hv < NR.s1 + 0.5) continue
+          if (neighbourEntrances().some((en) => Math.hypot(e - en.p[0], n - en.p[1]) < 6.5)) continue
+          const y = yAt(e, n)
+          obox(a, T, N, d, d + 2, 4.2, 5.0, y - 0.3, y + 0.85, d % 4 === 0 ? '#3f5a36' : '#456238')
+        }
+      }
+    }
   }
 
   // 4) 북쪽 길 바깥 보도의 목재 울타리(sv-n-n·sv-n-e·sv-n-w: 높이 1.2m, 기둥 + 가로대)

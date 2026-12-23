@@ -816,7 +816,7 @@ export function groundGeometry(withTrees: boolean) {
       }
     }
   }
-  // ── 주차된 차: 지도·거리뷰로 확인한 주차칸에만(siteGround.ts). 예전의 절차 생성 주차칸은 근거가 없어 뺐다
+  // ── 주차된 차: 우리 동 둘레는 지도·거리뷰로 확인한 주차칸, 이웃 동 쪽은 길가 전형 칸(siteGround.ts, 미확인). 예전의 절차 생성 주차칸은 근거가 없어 뺐다
   const cars: number[] = withTrees ? siteCars(heightAt) : []
   const blocked = (x: number, z: number) => footprints.some((p) => inPoly(x, z, p))
   // ── 옹벽: 숲 비탈을 깎아 낸 길(이면도로 등) 오르막 쪽에 화강석 옹벽. 거리뷰(nv-l4·h4)에서 본 회백색 석축
