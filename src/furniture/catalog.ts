@@ -16,9 +16,11 @@ export interface Part {
  * torus: xz 평면에 누운 고리, size=[바깥지름,굵기,바깥지름]
  * lathe: points(x=반지름, y=높이)를 y축으로 돌린 회전체 / extrude: points(x,y) 윤곽을 z로 size[2]만큼 밀어낸 판
  * tube: points(x,y,z)를 잇는 둥근 관, size[0]=굵기. points 는 pos 를 원점으로 한 mm 좌표
+ * loft: 높이별 가로 단면을 이어 만든 덩어리. points 하나가 단면 하나 = [높이 y, 폭, 깊이] (pos 기준, 아래에서 위로).
+ *   단면은 모서리를 radius 만큼 둥글린 사각형(radius 가 폭·깊이의 절반 이상이면 원·타원형). 위아래는 막혀 있다
  */
 export interface ModelPart {
-  shape: 'box' | 'cylinder' | 'sphere' | 'capsule' | 'torus' | 'lathe' | 'extrude' | 'tube'
+  shape: 'box' | 'cylinder' | 'sphere' | 'capsule' | 'torus' | 'lathe' | 'extrude' | 'tube' | 'loft'
   size: [number, number, number]
   pos: [number, number, number]
   /** 부품 중심 기준 회전(도, XYZ 순) */
@@ -26,11 +28,11 @@ export interface ModelPart {
   color: string
   roughness: number
   metalness: number
-  /** 모서리 둥글림(mm). box 와 extrude 에 쓴다 */
+  /** 모서리 둥글림(mm). box 와 extrude, loft 의 단면에 쓴다 */
   radius: number
   /** cylinder 윗면 지름 ÷ 아랫면 지름. 1 = 곧은 기둥, 0 = 원뿔 */
   taper?: number
-  /** lathe·extrude·tube 의 점들 */
+  /** lathe·extrude·tube 의 점들, loft 의 단면들 */
   points?: [number, number, number][]
   /** 점 사이를 곡선으로 잇는다 */
   smooth?: boolean

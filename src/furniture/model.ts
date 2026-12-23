@@ -9,6 +9,74 @@ const curve = (pts: THREE.Vector3[], closed: boolean, smooth: boolean) =>
   // tension 0 이면 점 사이가 직선이 된다
   new THREE.CatmullRomCurve3(pts, closed, 'catmullrom', smooth ? 0.5 : 0)
 
+/** 단면 둘레를 나누는 수: 모서리 하나에 CORNER 칸 */
+const CORNER = 10
+
+/**
+ * 높이별 단면(y, 폭, 깊이)을 이어 만든 덩어리. 단면은 모서리를 r 만큼 둥글린 사각형.
+ * 폭과 깊이가 높이에 따라 따로 변하므로 위에서 봐도 옆에서 봐도 휘는 모양(둥근 뚜껑, 유선형 본체)이 된다.
+ */
+function loft(sections: THREE.Vector3[], r: number, smooth: boolean): THREE.BufferGeometry {
+  const rows = smooth && sections.length > 2 ? curve(sections, false, true).getPoints((sections.length - 1) * 8) : sections
+  const per = 4 * (CORNER + 1)
+  const pos: number[] = []
+  const idx: number[] = []
+  const ring = (y: number, w: number, d: number) => {
+    const hw = Math.max(w, 0.0002) / 2
+    const hd = Math.max(d, 0.0002) / 2
+    const c = Math.min(r, hw, hd)
+    for (let q = 0; q < 4; q++) {
+      const cx = (q === 0 || q === 3 ? 1 : -1) * (hw - c)
+      const cz = (q < 2 ? 1 : -1) * (hd - c)
+      for (let k = 0; k <= CORNER; k++) {
+        const a = ((q + k / CORNER) * Math.PI) / 2
+        pos.push(cx + Math.cos(a) * c, y, cz + Math.sin(a) * c)
+      }
+    }
+  }
+  for (const s of rows) ring(s.x, s.y, s.z)
+  for (let i = 0; i + 1 < rows.length; i++) {
+    for (let j = 0; j < per; j++) {
+      const a = i * per + j
+      const b = i * per + ((j + 1) % per)
+      idx.push(a, a + per, b, b, a + per, b + per)
+    }
+  }
+  // 위아래 뚜껑은 꼭짓점을 따로 둬야 옆면과의 모서리가 뭉개지지 않는다
+  const cap = (row: THREE.Vector3, up: boolean) => {
+    const start = pos.length / 3
+    ring(row.x, row.y, row.z)
+    const mid = pos.length / 3
+    pos.push(0, row.x, 0)
+    for (let j = 0; j < per; j++) {
+      const a = start + j
+      const b = start + ((j + 1) % per)
+      if (up) idx.push(mid, b, a)
+      else idx.push(mid, a, b)
+    }
+  }
+  cap(rows[0], false)
+  cap(rows[rows.length - 1], true)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  // 둥근 단면에서는 모서리 호의 끝점끼리 겹친다 → 법선을 합쳐야 세로 이음매가 보이지 않는다
+  const nor = g.getAttribute('normal')
+  const at = g.getAttribute('position')
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = 0; j < per; j++) {
+      const a = i * per + j
+      const b = i * per + ((j + 1) % per)
+      if (Math.abs(at.getX(a) - at.getX(b)) + Math.abs(at.getZ(a) - at.getZ(b)) > 1e-7) continue
+      const n = new THREE.Vector3(nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)).normalize()
+      nor.setXYZ(a, n.x, n.y, n.z)
+      nor.setXYZ(b, n.x, n.y, n.z)
+    }
+  }
+  return g
+}
+
 function geometry(p: ModelPart): THREE.BufferGeometry {
   const [sx, sy, sz] = p.size.map((v) => Math.max(v, 1) * MM)
   const pts = (p.points ?? []).map(([x, y, z]) => new THREE.Vector3(x * MM, y * MM, z * MM))
@@ -37,6 +105,11 @@ function geometry(p: ModelPart): THREE.BufferGeometry {
       bevelSegments: 3,
     })
     return g.translate(0, 0, -(sz - 2 * r) / 2)
+  }
+  if (p.shape === 'loft' && pts.length >= 2) {
+    // 단면은 [높이, 폭, 깊이] — 높이 순으로 놓는다
+    const rows = pts.slice().sort((a, b) => a.x - b.x)
+    return loft(rows, Math.max(0, p.radius * MM), smooth)
   }
   if (p.shape === 'tube' && pts.length >= 2) {
     return new THREE.TubeGeometry(curve(pts, false, smooth), Math.min(240, pts.length * 12), Math.max(sx, 0.002) / 2, 12, false)

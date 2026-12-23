@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Category, ModelPart } from '../furniture/catalog'
 
 const KINDS = ['sofa', 'bed', 'table', 'desk', 'chair', 'storage', 'shelf', 'appliance', 'lighting', 'rug', 'plant', 'decor', 'other'] as const
-const SHAPES = ['box', 'cylinder', 'sphere', 'capsule', 'torus', 'lathe', 'extrude', 'tube'] as const
+const SHAPES = ['box', 'cylinder', 'sphere', 'capsule', 'torus', 'lathe', 'extrude', 'tube', 'loft'] as const
 const MAX_POINTS = 40
 
 export interface Shot {
@@ -47,7 +47,7 @@ const Analysis = z.object({
       mat: z.number().describe('materials 의 번호(0부터)'),
       radius: z.number().describe('box·extrude 모서리 둥글림(mm). 각진 부품은 0'),
       taper: z.number().describe('cylinder 윗면 지름 ÷ 아랫면 지름. 곧은 기둥은 1'),
-      pts: z.array(z.number()).describe('lathe·extrude 는 x,y 쌍을, tube 는 x,y,z 를 이어 쓴 숫자 목록. 다른 도형은 빈 배열'),
+      pts: z.array(z.number()).describe('lathe·extrude 는 x,y 쌍을, tube 는 x,y,z 를, loft 는 단면마다 높이,폭,깊이를 이어 쓴 숫자 목록. 다른 도형은 빈 배열'),
       smooth: z.boolean().describe('pts 사이를 곡선으로 이을지'),
     }),
   ),
@@ -76,8 +76,9 @@ When both are true, build the model from the shapes below. Real products are ful
 - lathe: a profile revolved around the y axis. pts is a flat list of radius, height pairs from bottom to top, e.g. [60,0, 90,120, 40,300]. Use it for anything round about a vertical axis: vases, pots, lamp shades and bases, bowls, round tables and stools, pedestal legs, pendant lights. A profile that does not return to radius 0 leaves the shape open, which is right for shades and pots; to give a wall visible thickness, run the profile up the outside and back down the inside.
 - extrude: a closed 2D outline in the xy plane pushed along z. pts is a flat list of x, y pairs around the outline; size[2] is the thickness, centred on the part. Use it for curved silhouettes seen from one direction: the side profile of a lounge chair or sofa arm, a curved headboard, an arched mirror, a kidney-shaped table top (rotate it flat with rot x = -90), a leaf. radius softens its front and back edges.
 - tube: a round rod following a 3D path. pts is a flat list of x, y, z triples along the centre line and size[0] is the rod diameter. Use it for bent metal or wood frames, cantilever chair legs, arc lamps, handles, hairpin legs, plant stems.
-- smooth applies to lathe, extrude and tube: true passes a smooth curve through the points (5 to 12 points describe most curves), false joins them with straight lines. At most 40 points per part.
-- pos is the centre of box, cylinder, sphere, capsule and torus. For lathe, extrude and tube, pos is the origin that pts is measured from. rot is an XYZ Euler rotation about pos, in degrees. size components a shape does not use are 0, pts is empty for shapes that do not use it, and taper is 1 except on cylinders.
+- loft: a solid skinned through horizontal cross-sections, for bodies that curve both in plan and in profile: a domed lid, a streamlined appliance body, a moulded seat shell, a pebble-shaped pouf. pts is a flat list of (height y, width, depth) triples from bottom to top; each cross-section is a rectangle of that width and depth centred on pos, with its corners rounded by radius (a radius of half the width or more makes it round or oval). Both ends are closed.
+- smooth applies to lathe, extrude, tube and loft: true passes a smooth curve through the points (5 to 12 points describe most curves), false joins them with straight lines. At most 40 points per part.
+- pos is the centre of box, cylinder, sphere, capsule and torus. For lathe, extrude, tube and loft, pos is the origin that pts is measured from. rot is an XYZ Euler rotation about pos, in degrees. size components a shape does not use are 0, pts is empty for shapes that do not use it, and taper is 1 except on cylinders.
 - All parts together must exactly fill the bounding box widthMm x heightMm x depthMm, sitting on y = 0. Korean listings usually write 가로/폭(W) x 세로/깊이(D) x 높이(H); check the drawing if the order is unclear.
 - Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts; a simple object such as a vase may need only one to three. Foliage can be a handful of overlapping ellipsoids or leaf-shaped extrusions in the plant's colours. An extrusion is paper-thin when seen edge-on, so turn leaves, petals and other thin cut-outs to face different directions (vary rot y and tilt them) so the object reads from every side of the room.
 - Open storage (shelves, bookcases, racks) is built from its panels so it stays open, never as one solid block. Parts may overlap where they join.
@@ -174,7 +175,7 @@ export async function analyzeShots(shots: Shot[], opts: { model?: string; effort
 
   const parts: ModelPart[] = a.parts.slice(0, 80).map((p) => {
     const m = a.materials[Math.round(p.mat)] ?? a.materials[0]
-    const step = p.shape === 'tube' ? 3 : 2
+    const step = p.shape === 'tube' || p.shape === 'loft' ? 3 : 2
     const points: [number, number, number][] = []
     for (let i = 0; i + step <= p.pts.length && points.length < MAX_POINTS; i += step) {
       points.push(vec([p.pts[i], p.pts[i + 1], step === 3 ? p.pts[i + 2] : 0], -6000, 6000))
@@ -188,7 +189,7 @@ export async function analyzeShots(shots: Shot[], opts: { model?: string; effort
       roughness: num(m?.roughness ?? 0.8, 0, 1),
       metalness: num(m?.metalness ?? 0, 0, 1),
       ...(m && m.opacity < 1 ? { opacity: num(m.opacity, 0.1, 1) } : {}),
-      radius: num(p.radius, 0, 500),
+      radius: num(p.radius, 0, 3000),
       taper: num(p.taper, 0, 4),
       points,
       smooth: p.smooth,
