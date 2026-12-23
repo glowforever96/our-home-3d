@@ -76,7 +76,9 @@ export function buildBuiltins(g: Geo, blockers: Rect[], solids: Solid[]) {
   // 북쪽 몸통은 싱크볼 자리를 비워 둔다
   carcass('s', 'joshua', 700, 3375, SINK.x0 - 10, 3975, KICK, CT - SLAB - 2)
   carcass('s', 'joshua', SINK.x1 + 10, 3375, DW0, 3975, KICK, CT - SLAB - 2)
-  box('joshua', DW1, 3375, NX1, 3975, 0, CT - SLAB - 2)
+  // 끝 마감판: 상판 앞턱 선까지 나와 옆에서 봤을 때 상판 끝이 ㄱ자로 떠 보이지 않게 한다
+  box('joshua', DW1, 3375, NX1, 4003, 0, CT - SLAB - 2)
+  box('joshua', DW1, 4003, NX1, 4015, 0, 840)
   carcass('s', 'joshua', SINK.x0 - 10, SINK.y1 + 10, SINK.x1 + 10, 3975, KICK, CT - SLAB - 2)
   box('joshua', SINK.x0 - 10, 3375, SINK.x1 + 10, SINK.y0 - 10, KICK, CT - SLAB - 2)
   box('joshua', SINK.x0 - 10, SINK.y0 - 10, SINK.x1 + 10, SINK.y1 + 10, KICK, bz - 12)
