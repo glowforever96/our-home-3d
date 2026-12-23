@@ -66,29 +66,31 @@ export function buildBuiltins(g: Geo, blockers: Rect[], solids: Solid[]) {
   const WY1 = 5805 // 서쪽 라인 끝(2430)
   const NX1 = 2300 // 북쪽 라인 끝(2200)
   const DOOR_TOP = 828 // 상판 앞턱(840) 아래 손끝 홈
+  // 식기세척기 자리(폭 602): 실제 모델로 바꿔 넣을 예정이라 비워 둔다. 상판은 그대로 덮고, 끝에 마감판만 선다
+  const DW0 = 1686
+  const DW1 = 2288
   // 하부 몸통 — 서쪽(인덕션) 라인, 북쪽(싱크·식기세척기) 라인
   const sb = CT - SLAB - 1 // 싱크볼 상단(상판 밑)
   const bz = sb - SINK.depth
   carcass('e', 'joshua', 100, 3375, 700, WY1, KICK, CT - SLAB - 2)
   // 북쪽 몸통은 싱크볼 자리를 비워 둔다
   carcass('s', 'joshua', 700, 3375, SINK.x0 - 10, 3975, KICK, CT - SLAB - 2)
-  carcass('s', 'joshua', SINK.x1 + 10, 3375, NX1, 3975, KICK, CT - SLAB - 2)
+  carcass('s', 'joshua', SINK.x1 + 10, 3375, DW0, 3975, KICK, CT - SLAB - 2)
+  box('joshua', DW1, 3375, NX1, 3975, 0, CT - SLAB - 2)
   carcass('s', 'joshua', SINK.x0 - 10, SINK.y1 + 10, SINK.x1 + 10, 3975, KICK, CT - SLAB - 2)
   box('joshua', SINK.x0 - 10, 3375, SINK.x1 + 10, SINK.y0 - 10, KICK, CT - SLAB - 2)
   box('joshua', SINK.x0 - 10, SINK.y0 - 10, SINK.x1 + 10, SINK.y1 + 10, KICK, bz - 12)
   // 걸레받이(문짝면에서 50 들어감)
   box('joshua', 650, 4015, 668, WY1, 0, KICK)
-  box('joshua', 718, 3925, NX1, 3943, 0, KICK)
+  box('joshua', 718, 3925, DW0, 3943, 0, KICK)
   // 서쪽 문짝: 코너 필러 | 여닫이 2 | 양념장 누오미 400 | 이너서랍 2단(인덕션 아래)
   panel('e', 'joshua', 700, 3993, 4030, KICK, DOOR_TOP)
   doors('e', 'joshua', 700, [4030, 4425, 4825, 5225], KICK, DOOR_TOP)
   panel('e', 'joshua', 700, 5225, WY1, KICK, 480)
   panel('e', 'joshua', 700, 5225, WY1, 480, DOOR_TOP)
-  // 북쪽 문짝: 코너 필러 | 싱크장 2 | 식기세척기(빌트인, 도어 패널 마감)
+  // 북쪽 문짝: 코너 필러 | 싱크장 2 | (식기세척기 자리는 비움)
   panel('s', 'joshua', 3975, 700, 752, KICK, DOOR_TOP)
-  doors('s', 'joshua', 3975, [752, 1225, 1698], KICK, DOOR_TOP)
-  panel('s', 'joshua', 3975, 1698, NX1, KICK, DOOR_TOP)
-  box('dark', 1720, 3978, 2280, 3990, DOOR_TOP - 1.5, DOOR_TOP - 0.5) // 식기세척기 상단 조작부
+  doors('s', 'joshua', 3975, [752, 1225, DW0], KICK, DOOR_TOP)
   // 상판 12T + 앞턱 40(빌드업) + 뒷턱 40
   box('counter', 100, 3375, 740, WY1, CT - SLAB, CT)
   box('counter', 740, 3375, SINK.x0, 4015, CT - SLAB, CT)
@@ -149,7 +151,8 @@ export function buildBuiltins(g: Geo, blockers: Rect[], solids: Solid[]) {
   box('paper', 101, WY1, 740, 5899, 0, CT)
   box({ d: 'paper', nz: 'tileKitchen' }, 101, WY1, 740, 5899, CT, H)
   block(100, 3375, 740, 5900)
-  block(740, 3375, NX1, 4015)
+  block(740, 3375, DW0, 4015)
+  block(DW1, 3375, NX1, 4015)
 
   // ═════════ 냉장고장 2629 (A0.2 입면: 키큰장 640 | 김치냉장고장 935 | 20 | 냉장고장 1014 | 20)
   // 장 전체 크림화이트. 위치는 A0.17 평면 환산(서쪽 끝 x≈1795)
