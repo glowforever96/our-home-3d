@@ -9,7 +9,7 @@ import { NIGHT } from './daylight'
  * 세대 칸마다 해시로 고른다. 알파 = 유리 마스크(커튼·밝기·하늘 반사를 유리에만 준다).
  *
  * 남측(발코니면): 반쪽 백색 줄눈 띠 | 흰 벽기둥 | 발코니(새시 + 흰 난간) | 카키 벽기둥(돌출, 침실 창) | 발코니 | 회색 벽(작은 창)
- * 북측(복도·계단면): 흰 띠 | 회색 벽(침실·욕실 창) | 흰 벽기둥 | 다용도실 창(난간) | 카키 벽 | 반쪽 계단실 코어(진회색 루버)
+ * 북측(복도·계단면): 흰 띠 | 회색 벽(침실·욕실 창) | 흰 벽기둥 | 다용도실 창(난간) | 카키 벽 | 반쪽 계단실 코어(카키 띠 + 창)
  * 측벽: 회백색 바탕에 비늘 모양 곡선 줄(3개 층에 한 줄)
  */
 
@@ -76,9 +76,10 @@ const rect = (c: Ctx, col: string, x: number, y: number, w: number, h: number) =
 function glass(c: Ctx, m: Ctx, x: number, y: number, w: number, h: number, tone = 0, mask = 1) {
   const g = c.createLinearGradient(0, y, 0, y + h)
   const k = 1 + tone
-  g.addColorStop(0, `rgb(${120 * k},${165 * k},${168 * k})`)
-  g.addColorStop(0.25, `rgb(${62 * k},${112 * k},${118 * k})`)
-  g.addColorStop(1, `rgb(${30 * k},${58 * k},${64 * k})`)
+  // 로드뷰(2026-02): 발코니 유리는 하늘이 비쳐 옅은 청록이다. 아래로 갈수록 실내가 비쳐 짙어진다
+  g.addColorStop(0, `rgb(${150 * k},${196 * k},${202 * k})`)
+  g.addColorStop(0.3, `rgb(${92 * k},${148 * k},${156 * k})`)
+  g.addColorStop(1, `rgb(${44 * k},${82 * k},${92 * k})`)
   c.fillStyle = g
   c.fillRect(x, y, w, h)
   const v = Math.round(255 * mask)
@@ -180,9 +181,10 @@ function streak(c: Ctx, x: number, y: number, w: number, h: number, k = 0.1) {
   c.fillRect(x, y, w, h)
 }
 
-const WALL = '#b8b7be' // 회색(약간 보랏빛) 도장 벽
+const WALL = '#b9b8bb' // 회색 도장 벽(로드뷰에서는 보랏빛이 거의 없다)
 const KHAKI = '#a5a291' // 웜그레이·카키 벽기둥
 const WHITE = '#dfdfdc'
+const CORE = '#b9b4a0' // 계단실 띠(카키보다 누렇고 밝다)
 const SLAB = '#adacb2'
 
 /** 남측 발코니 입면 모듈. ox = 아틀라스 안 x 시작, v = 변형 번호 */
@@ -215,10 +217,16 @@ function southModule(c: Ctx, m: Ctx, ox: number, v: number) {
       railing(c, m, X(x), 92, w, 26)
     } else {
       sash(c, m, X(x + 1), 9, w - 2, 64, panes, bi * 0.04)
-      // 난간 뒤 아래 유리(실내가 비쳐 더 어둡다)
-      glass(c, m, X(x + 1), 73, w - 2, 45, -0.35, 0.6)
-      rect(c, 'rgba(0,0,0,0.18)', X(x + 1), 73, w - 2, 10)
-      railing(c, m, X(x), 74, w, 44)
+      // 로드뷰: 칸의 반은 바닥까지 유리 + 흰 난간, 나머지 반은 창 아래가 회색 허리벽이다
+      const rw = Math.round(w * 0.52)
+      const rx = bi === 0 ? x + w - rw : x
+      const sx = bi === 0 ? x : x + rw
+      glass(c, m, X(rx + 1), 73, rw - 2, 45, -0.35, 0.6)
+      rect(c, 'rgba(0,0,0,0.18)', X(rx + 1), 73, rw - 2, 10)
+      railing(c, m, X(rx), 74, rw, 44)
+      paint(c, WALL, X(sx), 73, w - rw, 45, 35 + bi + v)
+      rect(c, '#dcdcd8', X(sx), 73, w - rw, 3)
+      streak(c, X(sx + 3), 76, w - rw - 6, 34, 0.1)
     }
     aoEdge(c, X(x), 0, HH, 1, 8, 0.25)
     aoEdge(c, X(x + w), 0, HH, -1, 8, 0.25)
@@ -280,15 +288,17 @@ function northModule(c: Ctx, m: Ctx, ox: number, v: number) {
   rect(c, '#d4d2c8', X(390), 70, 38, 3)
   if (v === 0) acUnit(c, X(388), 92, 0.8)
   aoEdge(c, X(440), 0, HH, -1, 12, 0.3)
-  // ── 반쪽 계단실 코어: 진회색 세로 루버 판
-  rect(c, '#76797c', X(440), 0, 72, HH)
-  for (let x = 442; x < 512; x += 4.5) {
-    rect(c, '#8a8d90', X(x), 0, 1.6, HH)
-    rect(c, '#62656a', X(x + 1.6), 0, 1, HH)
-  }
-  // 층마다 판 이음매
-  rect(c, '#5f6166', X(440), HH - 4, 72, 2)
-  rect(c, '#9a9c9f', X(440), HH - 2, 72, 1)
+  // ── 반쪽 계단실 코어: 로드뷰(2026-02)에서 누런 카키 띠에 층마다 넓은 창이 하나씩 있다
+  paint(c, CORE, X(440), 0, 72, HH, 76 + v)
+  rect(c, 'rgba(0,0,0,0.28)', X(467), 33, 45, 46)
+  sash(c, m, X(468), 34, 44, 44, 1, -0.08)
+  // 계단실 창은 세대 창이 아니다: 마스크를 지워 밤에 불이 켜지지 않고 커튼·유리 변화도 받지 않게 한다
+  m.fillStyle = '#000'
+  m.fillRect(X(440), 0, 72, HH)
+  rect(c, '#d6d3c2', X(465), 78, 47, 3)
+  streak(c, X(470), 81, 42, 36, 0.08)
+  // 층마다 이음매
+  rect(c, 'rgba(60,58,45,0.2)', X(440), HH - 2, 72, 2)
   rect(c, 'rgba(255,255,255,0.12)', X(440), 0, 2, HH)
 }
 
@@ -318,7 +328,7 @@ export function apartmentTextures(anisotropy: number) {
     S,
     S,
     (c, m) => {
-      paint(c, '#dcdcd9', 0, 0, S, S, 90)
+      paint(c, '#d5d5d4', 0, 0, S, S, 90)
       c.strokeStyle = 'rgba(110,112,120,0.2)'
       c.lineWidth = 1.5
       const r = S / 3
@@ -331,12 +341,17 @@ export function apartmentTextures(anisotropy: number) {
           c.stroke()
         }
       }
+      // 로드뷰: 비늘 무늬 위로 어긋난 네모 판 줄눈(밝은 가는 선)이 지나간다
+      c.strokeStyle = 'rgba(245,245,245,0.5)'
+      c.lineWidth = 1.5
+      c.strokeRect(70, 40, 250, 300)
+      c.strokeRect(200, 300, 250, 190)
       // 세로 롤러 얼룩
       for (let i = 0; i < 40; i++) rect(c, `rgba(60,60,70,${0.02 + 0.03 * hash(i)})`, hash(i * 3.1) * S, 0, 2 + 8 * hash(i * 5.3), S)
-      // 양 끝 모서리 가까이 층마다 작은 창(발코니 옆 창)
+      // 발코니면 쪽 모서리에만 층마다 작은 창(발코니 옆 창) — 반대쪽은 민벽이다
       for (let k = 0; k < 3; k++) {
         const y = k * (S / 3)
-        for (const x of [16, S - 16 - 22]) {
+        for (const x of [30]) {
           rect(c, 'rgba(0,0,0,0.25)', x - 1, y + 49, 24, 58)
           glass(c, m, x, y + 50, 22, 56, -0.1)
           rect(c, '#e0e0dd', x + 10, y + 50, 2, 56)
@@ -489,8 +504,8 @@ export function digitTexture(anisotropy: number) {
   cv.width = cw * 16
   cv.height = ch + 32
   const c = cv.getContext('2d')!
-  c.fillStyle = '#5a6170'
-  c.font = `500 ${ch}px "Helvetica Neue", Arial, sans-serif`
+  c.fillStyle = '#7b808a'
+  c.font = `700 ${ch}px "Helvetica Neue", Arial, sans-serif`
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   for (let d = 0; d < 10; d++) c.fillText(String(d), d * cw + cw / 2, (ch + 32) / 2 + 4, cw - 6)

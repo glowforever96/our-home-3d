@@ -262,6 +262,15 @@ function addApartment(B: Builder, p: Apt, digits: number[]) {
   const vOf = (y: number) => (y - p.v0) / p.storey
   const ground = p.base + BURY_M
   const roofTop = p.top
+  /** i 번째 변이 발코니면(남쪽을 보는 긴 면)인가 */
+  const facesSouth = (i: number) => {
+    const a = pts[i]
+    const b = pts[(i + 1) % pts.length]
+    const len = edge(i)
+    if (len < 16) return false
+    const bearing = THREE.MathUtils.radToDeg(Math.atan2(-(b[1] - a[1]) / len, -(b[0] - a[0]) / len)) + MODEL_NORTH_TRUE_DEG
+    return Math.cos(THREE.MathUtils.degToRad(bearing - 180)) > 0
+  }
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i]
     const b = pts[(i + 1) % pts.length]
@@ -271,11 +280,13 @@ function addApartment(B: Builder, p: Apt, digits: number[]) {
     const N: Pt = [-T[1], T[0]]
     const endwall = len < 16 && len < maxEdge * 0.6
     if (endwall) {
-      B.wall(2, a, b, p.base, roofTop, 0, 1, (p.base - p.v0) / (p.storey * 3), (roofTop - p.v0) / (p.storey * 3), p.wall)
+      // 측벽 창은 발코니면과 맞닿은 쪽 모서리에만 있다(로드뷰 126동). 텍스처는 한쪽에만 창이 있어 발코니면이 반대편이면 뒤집는다
+      const flip = facesSouth((i + pts.length - 1) % pts.length) && !facesSouth((i + 1) % pts.length)
+      B.wall(2, a, b, p.base, roofTop, flip ? 1 : 0, flip ? 0 : 1, (p.base - p.v0) / (p.storey * 3), (roofTop - p.v0) / (p.storey * 3), p.wall)
       if (p.label && p.detail && len > 9) {
         const tall = roofTop - ground
         for (const [k, h] of DIGIT_H.entries()) {
-          const yc = k === 0 ? roofTop - 2.6 : roofTop - tall * 0.36
+          const yc = k === 0 ? roofTop - 5.2 : roofTop - tall * 0.36
           const w = h * 0.5
           const s0 = len / 2 - (w * p.label.length) / 2
           for (const [j, ch] of [...p.label].entries()) {
@@ -330,7 +341,7 @@ function addApartment(B: Builder, p: Apt, digits: number[]) {
         attach(B, a, T, N, s0, s1, 0, PIER_DEPTH_M, p.base, roofTop, f, p.wall, WHITE_PLAIN, p.roof)
         attach(B, a, T, N, s0, s1, 1.2, PIER_DEPTH_M, roofTop, roofTop + CROWN_M, { ...f, v: vTopPlain }, p.wall, p.wall, p.roof)
       } else {
-        // 계단실 코어(반쪽씩): 진회색 루버 + 지붕 위 계단실, 안쪽으로 기계실
+        // 계단실 코어(반쪽씩): 카키 띠 + 창, 지붕 위 계단실, 안쪽으로 기계실
         // 옆면은 흰 벽기둥 열(텍스처 x 372/512)을 늘여 쓴다
         const side = p.uOff + m + (odd ? 1 - 372 / 512 : 372 / 512)
         const f = { g, u0, u1, v: vOf, us0: side, us1: side }
