@@ -25,12 +25,19 @@ import { buildBuiltins } from './builtins'
 /** 충돌 사각형 [x0, y0, x1, y1] (mm) */
 export type Rect = [number, number, number, number]
 
+/** 붙박이 부품 하나가 차지하는 상자 [x0, y0, x1, y1, z0, z1] (mm, z = 높이) */
+export type Solid = [number, number, number, number, number, number]
+
 export interface HouseModel {
   geos: Record<string, THREE.BufferGeometry>
   /** 걸어다닐 때 막히는 영역 */
   blockers: Rect[]
   /** 미니맵용 벽 영역 */
   wallRects: Rect[]
+  /** blockers 가운데 벽·문·창(바닥부터 천장까지 막힌 것). 나머지는 붙박이 */
+  structure: Rect[]
+  /** 붙박이 부품 상자들 — 물건을 올려놓을 면과, 높이까지 따지는 충돌에 쓴다 */
+  solids: Solid[]
 }
 
 const BASE_H = 40 // 평40 걸레받이
@@ -718,7 +725,9 @@ export function buildHouse(): HouseModel {
   ceilingDetails(g)
   wallPlates(g)
 
-  buildBuiltins(g, blockers)
+  const structure = blockers.slice()
+  const solids: Solid[] = []
+  buildBuiltins(g, blockers, solids)
 
-  return { geos: g.build(), blockers, wallRects }
+  return { geos: g.build(), blockers, wallRects, structure, solids }
 }

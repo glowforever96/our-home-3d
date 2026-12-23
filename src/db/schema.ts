@@ -8,6 +8,10 @@ export interface PlacedRow {
   x: number
   z: number
   rot: number
+  /** 밑면 높이(m). 상판·선반·다른 가구 위에 올렸을 때만 */
+  y?: number
+  /** 받치고 있는 가구의 id */
+  on?: string
 }
 
 /**

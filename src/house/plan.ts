@@ -327,6 +327,12 @@ export function ceilAt(xmm: number, ymm: number): number {
   return f?.ch ?? H
 }
 
+/** 발밑 바닥 높이(m, 좌표도 m): 현관은 마루보다 낮고, 디딤돌은 그 중간 */
+export function floorAt(x: number, z: number) {
+  if (x < 5.0 || x > 7.005 || z < STEP.y0 / 1000) return 0
+  return (z < STEP.y1 / 1000 ? STEP.z : ENTRY_Z) / 1000
+}
+
 export function roomAt(xmm: number, ymm: number): Room | undefined {
   // 좁은 방부터 판정되도록 거실/주방은 뒤에서 확인
   const order = ['entry', 'bath1', 'bath2', 'dress', 'master', 'mid', 'room3', 'balcony', 'laundry', 'kitchen', 'living']

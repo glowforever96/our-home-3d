@@ -1,6 +1,6 @@
 import type { Geo, Mats } from './geo'
 import { BATH_H, ENTRY_Z, H } from './plan'
-import type { Rect } from './build'
+import type { Rect, Solid } from './build'
 import {
   B1_BASIN,
   B1_TUB,
@@ -18,6 +18,10 @@ import {
   SINK,
 } from './fixtures/layout'
 
+type Box = (m: Mats, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) => void
+/** 이보다 얇은 수평 판은 입체로 치지 않는다 (mm) */
+const THIN = 6
+
 /** 문짝이 향하는 방향 */
 type Face = 'n' | 's' | 'e' | 'w'
 const FRONT = { n: 'nz', s: 'pz', e: 'px', w: 'nx' } as const
@@ -27,8 +31,12 @@ const FRONT = { n: 'nz', s: 'pz', e: 'px', w: 'nx' } as const
  * 곡면 도기·수전·옷봉은 fixtures/shapes.ts(Fixtures.tsx)에서 그리고, 여기서는 박스 부품과 충돌만 맡는다.
  * 이동 가능한 가구(침대·소파·세탁기 등)는 넣지 않는다.
  */
-export function buildBuiltins(g: Geo, blockers: Rect[]) {
-  const box = (m: Mats, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) => g.box(m, x0, y0, x1, y1, z0, z1)
+export function buildBuiltins(g: Geo, blockers: Rect[], solids: Solid[]) {
+  const box: Box = (m, x0, y0, x1, y1, z0, z1) => {
+    g.box(m, x0, y0, x1, y1, z0, z1)
+    // 얇은 판(배수구 덮개·LED 바·인덕션 유리)은 물건을 막거나 받치지 않는다
+    if (z1 - z0 > THIN) solids.push([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), z0, z1])
+  }
   const block = (x0: number, y0: number, x1: number, y1: number) => blockers.push([x0, y0, x1, y1])
 
   /** 몸통: 앞면만 그림자줄 색 → 문짝 사이 틈이 어둡게 보인다 */
@@ -282,7 +290,7 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
   block(B1_TOILET.x - 190, B1_ZENDAI, B1_TOILET.x + 190, B1_ZENDAI + 680)
   block(B1_BASIN.x - 272, B1_ZENDAI, B1_BASIN.x + 272, B1_ZENDAI + 455)
   // 히든바스 이너프 슬라이드장 1200x800x190 (아이보리, 거울 슬라이딩 + 양끝 오픈칸 + 하부조명)
-  slideCabinet(g, 's', 1675, 5130, 6330, 1250, 2050)
+  slideCabinet(box, 's', 1675, 5130, 6330, 1250, 2050)
   // 비반트 SG01 자석형 스프레이건 — 변기 왼쪽 젠다이 앞면
   box('nickel', 5770, B1_ZENDAI, 5810, B1_ZENDAI + 10, 700, 770)
   box('nickel', 5778, B1_ZENDAI + 10, 5802, B1_ZENDAI + 36, 660, 790)
@@ -302,7 +310,7 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
   block(B2_ZENDAI, B2_TOILET.y - 200, B2_ZENDAI + 690, B2_TOILET.y + 200)
   block(B2_ZENDAI, B2_BASIN.y - 252, B2_ZENDAI + 445, B2_BASIN.y + 252)
   // 이너프 슬라이드장 1300x800 (A0.16 입면: 젠다이 950 + 300 위, 좌우 74 / 76 — 견적서 1400x900 은 천장 2100 을 넘는다)
-  slideCabinet(g, 'e', 5275, 163, 1463, 1250, 2050)
+  slideCabinet(box, 'e', 5275, 163, 1463, 1250, 2050)
   // 힘펠 플렉스 C2-100LF (205x205)
   box({ d: 'cabWhite', py: 'none' }, 6118, 362, 6323, 567, BATH_H - 12, BATH_H)
   box('reveal', 6150, 394, 6291, 535, BATH_H - 13, BATH_H - 12)
@@ -330,12 +338,12 @@ export function buildBuiltins(g: Geo, blockers: Rect[]) {
  * 히든바스 이너프 슬라이드장: 몸통 가운데를 거울 2장이 앞뒤 레일로 덮고 양끝은 오픈 선반칸.
  * face: 's' = 북쪽 벽에 걸려 남쪽을 봄, 'e' = 서쪽 벽에 걸려 동쪽을 봄. wall = 벽면 좌표, s0~s1 = 벽 방향 범위
  */
-function slideCabinet(g: Geo, face: 's' | 'e', wall: number, s0: number, s1: number, z0: number, z1: number) {
+function slideCabinet(box: Box, face: 's' | 'e', wall: number, s0: number, s1: number, z0: number, z1: number) {
   const D = 190
   const OPEN = 150
   const bx = (m: Mats, a0: number, a1: number, n0: number, n1: number, h0: number, h1: number) => {
-    if (face === 's') g.box(m, a0, wall + n0, a1, wall + n1, h0, h1)
-    else g.box(m, wall + n0, a0, wall + n1, a1, h0, h1)
+    if (face === 's') box(m, a0, wall + n0, a1, wall + n1, h0, h1)
+    else box(m, wall + n0, a0, wall + n1, a1, h0, h1)
   }
   const m = 'bathCab'
   bx(m, s0 + OPEN, s1 - OPEN, 0, D - 20, z0, z1)

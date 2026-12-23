@@ -33,7 +33,16 @@ function clean(input: unknown): PlacedRow[] | null {
     const { id, kind, x, z, rot } = p
     if (typeof id !== 'string' || typeof kind !== 'string' || id.length > 64 || kind.length > 64) return null
     if (![x, z, rot].every((n) => typeof n === 'number' && Number.isFinite(n))) return null
-    out.push({ id, kind, x: x as number, z: z as number, rot: rot as number })
+    const { y, on } = p
+    if (y !== undefined && y !== null && !(typeof y === 'number' && Number.isFinite(y))) return null
+    if (on !== undefined && on !== null && !(typeof on === 'string' && on.length <= 64)) return null
+    const row: PlacedRow = { id, kind, x: x as number, z: z as number, rot: rot as number }
+    // 받침(on)은 높이가 있을 때만 뜻이 있다
+    if (typeof y === 'number') {
+      row.y = y
+      if (typeof on === 'string') row.on = on
+    }
+    out.push(row)
   }
   return out
 }

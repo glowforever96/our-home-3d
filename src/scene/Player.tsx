@@ -7,19 +7,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { pushOut, sightClip } from '../furniture/collide'
 import { furniture } from '../furniture/store'
 import type { Rect } from '../house/build'
-import { ENTRY_Z, STEP } from '../house/plan'
+import { floorAt } from '../house/plan'
 import { BODY_RADIUS, EYE_HEIGHT, live, type ViewMode } from './store'
 
 const WALK = 1.5 // m/s
 const RUN = 3
 const TURN = 1.9 // rad/s
 const LOOK = 0.0042 // rad/px
-
-/** 발밑 바닥 높이(m): 현관은 마루보다 낮고, 디딤돌은 그 중간 */
-export function floorAt(x: number, z: number) {
-  if (x < 5.0 || x > 7.005 || z < STEP.y0 / 1000) return 0
-  return (z < STEP.y1 / 1000 ? STEP.z : ENTRY_Z) / 1000
-}
 
 /** 원(사람)과 사각형(벽·가구) 충돌을 밀어내기로 해소 → 벽을 따라 미끄러진다 */
 function collide(x: number, z: number, rects: Rect[]): [number, number] {

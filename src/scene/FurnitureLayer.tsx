@@ -8,8 +8,8 @@ import { KIND, type FurnitureKind } from '../furniture/catalog'
 import { sightClip } from '../furniture/collide'
 import { buildFurniture, disposeFurniture } from '../furniture/model'
 import { grow, outline } from '../furniture/outline'
-import { furniture, useFurniture, type Placed } from '../furniture/store'
-import { floorAt } from './Player'
+import { baseY, furniture, useFurniture, type Placed } from '../furniture/store'
+import { floorAt } from '../house/plan'
 import { EYE_HEIGHT, live, type ViewMode } from './store'
 
 const UNIT = new THREE.BoxGeometry(1, 1, 1)
@@ -48,7 +48,7 @@ function ModelBody({ kind }: { kind: FurnitureKind }) {
 }
 
 const pose = (p: Placed) => ({
-  position: [p.x, floorAt(p.x, p.z), p.z] as [number, number, number],
+  position: [p.x, baseY(p), p.z] as [number, number, number],
   rotation: [0, p.rot, 0] as [number, number, number],
 })
 
@@ -64,7 +64,7 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
     const h = handle.current
     if (h) h.scale.setScalar(Math.max(1, camera.position.distanceTo(h.getWorldPosition(tmp)) / 5))
     // "배치" 버튼(HTML)이 가구를 가리지 않고 바로 위에 뜨도록, 화면에 비친 가구 상자의 윗변을 넘겨준다
-    const y0 = floorAt(item.x, item.z)
+    const y0 = baseY(item)
     const c = Math.cos(item.rot)
     const s = Math.sin(item.rot)
     let x0 = Infinity
@@ -160,7 +160,8 @@ type Drag =
 
 /**
  * 놓인 가구와 마우스·터치 조작.
- * 가구는 "커서가 가리키는 바닥 지점"을 따라온다 — 걷기 시점과 조감도에서 같은 방식.
+ * 가구는 "커서가 가리키는 지점"을 따라온다 — 걷기 시점과 조감도에서 같은 방식.
+ * 놓인 면(바닥·상판·다른 가구 위) 위에서 움직이다가, 더 못 가는데 커서가 다른 면을 가리키면 그 면으로 옮겨 간다.
  */
 export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects: Rect[] }) {
   const { items, selected } = useFurniture()
@@ -209,8 +210,8 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
     /** 커서 광선이 높이 y 인 수평면과 만나는 점. 걷는 중에는 벽 너머로 넘어가지 않게 벽 앞에서 자른다 */
     const onPlane = (y: number): [number, number] | null => {
       const { origin: o, direction: d } = ray.ray
-      // 걷는 중에는 끄는 면이 늘 눈보다 낮다. 커서가 지평선 근처나 그 위로 가도 끊기지 않게 광선 기울기에 하한을 둔다
-      const t = (y - o.y) / (mode === 'walk' ? Math.min(d.y, -0.08) : d.y)
+      // 걷는 중에는 커서가 지평선 근처나 그 너머로 가도 끊기지 않게 광선 기울기에 하한을 둔다(면이 눈보다 높으면 반대로)
+      const t = (y - o.y) / (mode !== 'walk' ? d.y : y <= o.y ? Math.min(d.y, -0.08) : Math.max(d.y, 0.08))
       if (!Number.isFinite(t) || t <= 0 || t > (mode === 'walk' ? 12 : 120)) return null
       let x = o.x + d.x * t
       let z = o.z + d.z * t
@@ -276,7 +277,8 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
             furniture.select(it.id)
             navigator.vibrate?.(10)
             aim({ clientX, clientY })
-            grab(it, hy, pointerId)
+            // 고르면서 앞서 고른 가구가 배치되는데, 그게 받침이면 이 가구도 같이 밀렸을 수 있다 → 지금 자리를 다시 읽는다
+            grab(furniture.get().items.find((p) => p.id === it.id) ?? it, hy, pointerId)
           }, LONG_PRESS)
         }
         return
@@ -309,13 +311,20 @@ export function FurnitureLayer({ mode, wallRects }: { mode: ViewMode; wallRects:
       aim(e)
       if (drag.kind === 'move') {
         const p = onPlane(drag.y)
-        if (!p) return
         // 잡을 때 커서가 지평선 위였다면, 바닥을 처음 가리킨 순간을 기준으로 삼는다(튀지 않게)
-        drag.off ??= [item.x - p[0], item.z - p[1]]
-        furniture.moveTo(item.id, p[0] + drag.off[0], p[1] + drag.off[1])
+        if (p) drag.off ??= [item.x - p[0], item.z - p[1]]
+        if (p && drag.off && furniture.moveTo(item.id, p[0] + drag.off[0], p[1] + drag.off[1])) return
+        // 더 못 간다 → 커서가 가구를 벗어나 다른 면(상판·선반·다른 가구 위·바닥)을 가리키면 그 면으로 옮긴다
+        const hit = furniture.aim(item.id, ray.ray.origin, ray.ray.direction, mode === 'walk' ? 12 : 120)
+        if (!hit || hit.self || !hit.up || !furniture.hop(item.id, hit.x, hit.z, hit.lv)) return
+        // 옮겨 간 면 위에서는 커서가 가리키는 점을 따라온다. 다음 움직임과 같은 계산(onPlane)으로 기준을 잡아야 튀지 않는다
+        const now = furniture.get().items.find((q) => q.id === item.id)
+        const q = onPlane(hit.y)
+        drag.y = hit.y
+        drag.off = now && q ? [now.x - q[0], now.z - q[1]] : null
         return
       }
-      const p = onPlane(floorAt(item.x, item.z))
+      const p = onPlane(baseY(item))
       if (!p || Math.hypot(p[0] - item.x, p[1] - item.z) < 0.08) return
       const a = Math.atan2(p[0] - item.x, p[1] - item.z)
       // 15°씩 딱딱 맞추고, Shift 를 누르면 자유롭게

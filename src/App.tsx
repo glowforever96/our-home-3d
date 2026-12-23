@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { setBlockers, useFurniture } from './furniture/store'
+import { setHouse, useFurniture } from './furniture/store'
 import { buildHouse } from './house/build'
 import { roomAt, type Room } from './house/plan'
 import { HouseScene } from './scene/HouseScene'
@@ -17,7 +17,7 @@ import { PlacePin } from './ui/PlacePin'
 export default function App({ onReady }: { onReady?: () => void }) {
   const model = useMemo(() => {
     const m = buildHouse()
-    setBlockers(m.blockers, m.wallRects)
+    setHouse(m)
     return m
   }, [])
   const [mode, setMode] = useState<ViewMode>('walk')
