@@ -698,8 +698,8 @@ export function groundGeometry(withTrees: boolean) {
   const uv: number[] = []
   const woods: number[] = [] // 숲 정도(0~1) — 재질 셰이더가 숲 텍스처와 섞는다
   const yards: number[] = []
-  const wood = new THREE.Color('#6b7a5a')
-  const woodDark = new THREE.Color('#56654c')
+  const wood = new THREE.Color('#627d4c')
+  const woodDark = new THREE.Color('#4c693e')
   const urban = new THREE.Color('#b4b2a8')
   const paved = new THREE.Color('#a3a5a3')
   const asphalt = new THREE.Color('#8d8f90')
@@ -951,6 +951,8 @@ export function groundGeometry(withTrees: boolean) {
   const siteRing = siteGeometry(heightAt, true)
   const yardTrees = withTrees ? siteTrees(heightAt) : { trees: [], pines: [] }
   pines.push(...yardTrees.pines)
+  // 여름: 단지 활엽수는 가지(줄기) 평면 위에 잎 덩어리를 하나씩 얹는다
+  for (let i = 0; i < yardTrees.trees.length; i += 4) trees.push(yardTrees.trees[i], yardTrees.trees[i + 1], yardTrees.trees[i + 2], yardTrees.trees[i + 3] * 1.15)
   const props = withTrees ? siteProps(heightAt) : null
   const wallRocks = withTrees ? siteRocks(heightAt) : []
   // ── 가로등: 길 따라 일정 간격으로 양쪽에 번갈아(자리는 임의 — 실제 위치를 확인한 것은 아니다)
@@ -1154,7 +1156,7 @@ export function canopyMaterial(forest: THREE.Texture, holes = 0) {
 }
 
 /**
- * 겨울 숲 수관 텍스처(한 장 = 12m): 회갈색 낙엽수 가지 덩어리 + 군락으로 몰린 짙은 소나무 + 잔가지 결.
+ * 여름 숲 수관 텍스처(한 장 = 12m): 초록 활엽수 수관 + 군락으로 몰린 짙은 소나무 + 잎 결.
  * 지형 재질(숲 정도만큼)과 수관 인스턴스 재질이 같이 쓴다.
  */
 export function forestTexture(anisotropy: number) {
@@ -1163,7 +1165,7 @@ export function forestTexture(anisotropy: number) {
   cv.width = S
   cv.height = S
   const c = cv.getContext('2d')!
-  c.fillStyle = '#6e6052'
+  c.fillStyle = '#3f5a33'
   c.fillRect(0, 0, S, S)
   const blob = (x: number, y: number, r: number, col: string) => {
     c.fillStyle = col
@@ -1174,15 +1176,15 @@ export function forestTexture(anisotropy: number) {
         c.fill()
       }
   }
-  // 낙엽수 수관: 회갈색, 위쪽(해 쪽)이 밝고 아래 그늘
+  // 활엽수 수관: 초록, 위쪽(해 쪽)이 밝고 아래 그늘
   for (let i = 0; i < 190; i++) {
     const x = hash(i * 1.3) * S
     const y = hash(i * 2.1) * S
     const r = 10 + hash(i * 3.7) * 11
     const l = hash(i * 4.9)
-    blob(x + r * 0.2, y + r * 0.25, r, 'rgba(70,60,52,0.5)')
-    blob(x, y, r * 0.9, `rgb(${120 + l * 34},${106 + l * 28},${92 + l * 22})`)
-    blob(x - r * 0.25, y - r * 0.3, r * 0.5, `rgba(${160 + l * 22},${146 + l * 18},${128 + l * 14},0.55)`)
+    blob(x + r * 0.2, y + r * 0.25, r, 'rgba(30,48,28,0.5)')
+    blob(x, y, r * 0.9, `rgb(${84 + l * 30},${118 + l * 34},${60 + l * 20})`)
+    blob(x - r * 0.25, y - r * 0.3, r * 0.5, `rgba(${126 + l * 22},${160 + l * 20},${88 + l * 14},0.55)`)
   }
   // 소나무: 군락으로 몰린 짙은 올리브 덩어리
   for (let i = 0; i < 90; i++) {
@@ -1194,14 +1196,14 @@ export function forestTexture(anisotropy: number) {
     blob(x, y, r, `rgb(${58 + hash(i) * 14},${70 + hash(i) * 14},${48 + hash(i) * 8})`)
     blob(x - r * 0.25, y - r * 0.3, r * 0.45, 'rgba(98,108,78,0.55)')
   }
-  // 잔가지 결: 짧은 어두운 선
+  // 잎 결: 짧은 어두운 선
   c.lineWidth = 0.8
   for (let i = 0; i < 1800; i++) {
     const x = hash(i * 0.71) * S
     const y = hash(i * 0.53) * S
     const a = hash(i * 0.29) * Math.PI
     const l = 60 + hash(i * 0.37) * 50
-    c.strokeStyle = `rgba(${l},${l * 0.9},${l * 0.8},0.5)`
+    c.strokeStyle = `rgba(${l * 0.55},${l * 0.8},${l * 0.45},0.45)`
     c.beginPath()
     c.moveTo(x, y)
     c.lineTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4)
@@ -1334,8 +1336,8 @@ export function carGeometry() {
 /** 주차된 차 색 — 흰색·은색·회색·검정이 대부분 */
 export const CAR_COLORS = ['#e8e8e6', '#e8e8e6', '#e0e1e0', '#b9bcbe', '#a5a8aa', '#6e7174', '#2a2c2f', '#232527', '#3b4250', '#6a2d2a', '#d9d6cc']
 
-/** 12월 낙엽수 가지(회갈색) — 항공뷰 nv-a5·a10 의 언덕 숲 색 */
-export const TREE_COLORS = ['#857a70', '#7a7067', '#90857a', '#72695f', '#887d74', '#968b7e']
+/** 여름 활엽수 수관(초록) — 계절은 사용자 요청으로 겨울에서 여름으로 바꿨다 */
+export const TREE_COLORS = ['#6f8f4c', '#7b9a56', '#648446', '#86a25a', '#5c7a42', '#769450']
 /** 소나무(짙은 올리브) */
 export const PINE_COLORS = ['#46523a', '#4d5a40', '#3f4a35', '#55603f']
 /** 화강암 노두(밝은 회백색) */

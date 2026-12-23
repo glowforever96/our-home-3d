@@ -334,6 +334,77 @@ function treeSpots(): [number, number, number, Kind][] {
       t.push([e, n, 0.42 + 0.08 * h(e + n), 'pine'])
     }
   }
+  // 이웃 동 둘레 화단의 나무 — 위성에서 동 사이가 수관으로 덮여 있고, 거리뷰(128·126·127동 앞, 2026-02)에서
+  // 벽에서 3~4m 떨어져 큰 낙엽수·소나무·둥근 소나무가 줄지어 있다. 자리 하나하나는 전형 적용(미확인)
+  const authored = t.length
+  const roads = (osm.roads as { w: number; pts: [number, number][] }[]).filter((r) => r.w >= 4)
+  const onRoad = (e: number, n: number) => {
+    for (const r of roads) {
+      const half = (r.w >= 10 ? 14 : r.w >= 6 ? 8.6 : 5.5) / 2 + 0.4
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const [ae, an] = r.pts[i]
+        const [be, bn] = r.pts[i + 1]
+        const de = be - ae
+        const dn = bn - an
+        const f = THREE.MathUtils.clamp(((e - ae) * de + (n - an) * dn) / (de * de + dn * dn || 1), 0, 1)
+        if (Math.hypot(e - ae - de * f, n - an - dn * f) < half) return true
+      }
+    }
+    return false
+  }
+  const inPoly = (e: number, n: number, pts: [number, number][], grow: number) => {
+    let inside = false
+    let near = false
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [ae, an] = pts[i]
+      const [be, bn] = pts[j]
+      if (an > n !== bn > n && e < ((be - ae) * (n - an)) / (bn - an) + ae) inside = !inside
+      const de = be - ae
+      const dn = bn - an
+      const f = THREE.MathUtils.clamp(((e - ae) * de + (n - an) * dn) / (de * de + dn * dn || 1), 0, 1)
+      if (Math.hypot(e - ae - de * f, n - an - dn * f) < grow) near = true
+    }
+    return inside || near
+  }
+  const lots = STALLS.map((l) => {
+    const w = l.w ?? 2.5
+    const far: [number, number] = [l.o[0] + l.row[0] * w * l.count + l.depth[0] * 5.2, l.o[1] + l.row[1] * w * l.count + l.depth[1] * 5.2]
+    return [Math.min(l.o[0], far[0]) - 4, Math.max(l.o[0], far[0]) + 4, Math.min(l.o[1], far[1]) - 4, Math.max(l.o[1], far[1]) + 4]
+  })
+  const apts = aptsInRing()
+  for (const [bi, b] of apts.entries()) {
+    if (b.name === '129') continue
+    const ce = b.pts.reduce((q, v) => q + v[0], 0) / b.pts.length
+    const cn = b.pts.reduce((q, v) => q + v[1], 0) / b.pts.length
+    for (let i = 0; i < b.pts.length; i++) {
+      const a = b.pts[i]
+      const q = b.pts[(i + 1) % b.pts.length]
+      const len = Math.hypot(q[0] - a[0], q[1] - a[1])
+      if (len < 9) continue
+      const T = [(q[0] - a[0]) / len, (q[1] - a[1]) / len]
+      let N = [T[1], -T[0]]
+      if (((a[0] + q[0]) / 2 - ce) * N[0] + ((a[1] + q[1]) / 2 - cn) * N[1] < 0) N = [-N[0], -N[1]]
+      const count = Math.max(1, Math.round(len / 6.5))
+      for (let k = 0; k < count; k++) {
+        const seed = bi * 31.7 + i * 7.3 + k * 1.9
+        const sAlong = ((k + 0.5 + 0.5 * (h(seed) - 0.5)) * len) / count
+        const off = 3.1 + 1.3 * h(seed + 2)
+        const e = a[0] + T[0] * sAlong + N[0] * off
+        const n = a[1] + T[1] * sAlong + N[1] * off
+        if (ringDist(e, n) < 3 || inYard(e, n) || onRoad(e, n)) continue
+        if (lots.some(([e0, e1, n0, n1]) => e > e0 && e < e1 && n > n0 && n < n1)) continue
+        // 손으로 그린 차도(siteTexture 의 동서 길 두 줄) 위는 피한다
+        if ((e > -33 && e < 68 && n > -23.8 && n < -15.8) || (e > 17 && e < 101 && n > -67 && n < -59.5)) continue
+        if (apts.some((o) => o !== b && inPoly(e, n, o.pts, 2.5))) continue
+        if (neighbourEntrances().some((en) => Math.hypot(e - en.p[0], n - en.p[1]) < 4.5)) continue
+        if (t.slice(0, authored).some((o) => Math.hypot(e - o[0], n - o[1]) < 5.5)) continue
+        const r = h(seed + 5)
+        if (r < 0.3) t.push([e, n, 0.8 + 0.4 * h(seed + 8), 'pine'])
+        else if (r < 0.45) t.push([e, n, 0.4 + 0.1 * h(seed + 8), 'pine'])
+        else t.push([e, n, 1.0 + 0.5 * h(seed + 8), 'tree'])
+      }
+    }
+  }
   return t
 }
 
@@ -345,9 +416,9 @@ const C = {
   asphalt: '#55585a',
   asphaltLot: '#5c5f61',
   ramp: '#3f4244',
-  plant: '#5f5b4a', // 겨울 화단: 흙·멀칭 + 상록 관목
-  hedge: '#4c5a3e',
-  lawn: '#6f6c55',
+  plant: '#4f6339', // 여름 화단: 관목·지피 식물
+  hedge: '#3f5a36',
+  lawn: '#5c7a46',
   rock: '#6c6a65',
   court: '#8b5c4b',
   courtIn: '#4f7a5f',
@@ -409,9 +480,9 @@ export function siteTexture(anisotropy: number, ring = false) {
   }
 
   // 바깥 고리의 빈 땅은 조경(관목·흙)으로 — 이 단지 동 사이 빈 땅은 대부분 화단·수목대다(위성). 전형 적용(미확인)
-  c.fillStyle = ring ? '#7b7664' : C.pave
+  c.fillStyle = ring ? '#667a50' : C.pave
   c.fillRect(BB.e0, BB.n0, BB.e1 - BB.e0, BB.n1 - BB.n0)
-  if (ring) speckle(BB.e0, BB.e1, BB.n0, BB.n1, ['#5d6648', '#6b604c', '#4f5a3f', '#857b66'], 5000, 0.8, 2)
+  if (ring) speckle(BB.e0, BB.e1, BB.n0, BB.n1, ['#5d6648', '#5e7446', '#4f5a3f', '#6f8452'], 5000, 0.8, 2)
   // 포장 결(블록 이음) — 아주 옅게
   if (!ring) speckle(OUT.e0, OUT.e1, OUT.n0, OUT.n1, ['rgba(0,0,0,0.06)', 'rgba(255,255,255,0.03)'], 9000, 0.3, 0.9)
   // 넓은 면의 얼룩(포장 보수 자국·물자국) — 빈 면이 한 색으로 보이지 않게
@@ -446,7 +517,7 @@ export function siteTexture(anisotropy: number, ring = false) {
         const off = (rnd() - 0.5) * 6.5
         const ne = (q[1] - a[1]) / len
         const nn = -(q[0] - a[0]) / len
-        c.fillStyle = ['#4b5a3c', '#6a604e', '#545e44', '#3f4d36'][Math.floor(rnd() * 4)]
+        c.fillStyle = ['#4b5a3c', '#5a7044', '#545e44', '#3f4d36'][Math.floor(rnd() * 4)]
         c.beginPath()
         c.arc(a[0] + (q[0] - a[0]) * t + ne * off, a[1] + (q[1] - a[1]) * t + nn * off, 0.6 + rnd() * 0.8, 0, Math.PI * 2)
         c.fill()
@@ -483,16 +554,16 @@ export function siteTexture(anisotropy: number, ring = false) {
   }
   // 131동 동쪽 ~ 학교 서쪽 비탈 수목대(위성 짙은 수관 ov-c18)
   enRect(-13, 10, -110, -66, C.plant)
-  speckle(-13, 10, -110, -66, ['#4b5a3c', '#6a604e', '#57503f', '#3f4d36'], ring ? 120 : 700, 0.5, 1.4)
+  speckle(-13, 10, -110, -66, ['#4b5a3c', '#5a7044', '#486238', '#3f4d36'], ring ? 120 : 700, 0.5, 1.4)
   // 128·127동 남쪽 동서 길과 학교 담장 앞 주차 줄 바닥(위성·거리뷰 p128s-*)
   enRect(18, 100, -66, -60.5, C.asphalt)
   enRect(20, 97, -71.2, -66, C.asphaltLot)
   enRect(18, 100, -78, -71.2, C.plant)
-  speckle(18, 100, -78, -71.2, ['#4b5a3c', '#6a604e', '#57503f'], ring ? 150 : 900, 0.4, 1.1)
+  speckle(18, 100, -78, -71.2, ['#4b5a3c', '#5a7044', '#486238'], ring ? 150 : 900, 0.4, 1.1)
   // 125동 동쪽 주차장(일반지도: 두 줄 + 가운데 통로, 서쪽 수목대)
   enRect(69.6, 85, 24, 61, C.asphaltLot)
   enRect(60.5, 69.6, 24, 62, C.plant)
-  speckle(60.5, 69.6, 24, 62, ['#4b5a3c', '#6a604e', '#57503f'], ring ? 80 : 500, 0.4, 1.2)
+  speckle(60.5, 69.6, 24, 62, ['#4b5a3c', '#5a7044', '#486238'], ring ? 80 : 500, 0.4, 1.2)
   // 테니스장 북쪽: 코트 단 둘레 포장, 그 너머 120동 앞 길(일반지도 흰 띠 n 66.5~75, OSM 길과 이어짐)
   enRect(-16, 19, 60, 66.5, '#a7a39a')
   enRect(-27, 19, 66.5, 72, C.asphalt)
@@ -501,7 +572,7 @@ export function siteTexture(anisotropy: number, ring = false) {
   const UA = -90
   const UB = 130
   uvRect(UA, UB, 6.3, NR.wallTop, C.plant)
-  speckle(UA, UB, 6.3, NR.wallTop, ['#4b5a3c', '#6a604e', '#545e44'], 1400, 0.4, 1.1, true)
+  speckle(UA, UB, 6.3, NR.wallTop, ['#4b5a3c', '#5a7044', '#545e44'], 1400, 0.4, 1.1, true)
   uvRect(UA, UB, NR.wallTop, NR.s0, C.rock)
   speckle(UA, UB, NR.wallTop, NR.s0, ['#5a5955', '#86847e', '#4c4b48', '#9a968e', '#4f5a40'], 3000, 0.4, 1.3, true)
   uvRect(UA, UB, NR.s0, NR.c0, C.brickN)
@@ -516,7 +587,7 @@ export function siteTexture(anisotropy: number, ring = false) {
   line(fromUV(UA, NR.c1), fromUV(UB, NR.c1), 0.18, '#b9b6ae')
   // 울타리 뒤 비탈 화단, 테니스장 단
   uvRect(UA, UB, NR.s1, 38, C.plant)
-  speckle(UA, UB, NR.s1, 38, ['#4b5a3c', '#6a604e'], 900, 0.4, 1.0, true)
+  speckle(UA, UB, NR.s1, 38, ['#4b5a3c', '#5a7044'], 900, 0.4, 1.0, true)
   // 테니스장(일반지도 2면 + 둘레, 거리뷰: 녹색 면·붉은 테두리)
   enRect(-14.6, 17.7, 38.1, 60, C.court)
   for (const [e0, e1] of [
@@ -550,12 +621,12 @@ export function siteTexture(anisotropy: number, ring = false) {
   enRect(18, 19.5, -57, -24, C.hedge)
   // 경사로 남쪽 화단·숲, 작은 놀이터(sv-s-s·sv-s-w: 주황 미끄럼틀)
   enRect(-32, 8, -51, -31.8, C.plant)
-  speckle(-32, 8, -51, -31.8, ['#4b5a3c', '#6a604e', '#57503f'], 1200, 0.4, 1.2)
+  speckle(-32, 8, -51, -31.8, ['#4b5a3c', '#5a7044', '#486238'], 1200, 0.4, 1.2)
   enRect(-3, 7.5, -43, -33, C.rubber2)
   enRect(7.5, 9.4, -51, -31.8, C.hedge)
   // 우리 동 동쪽 숲 화단, 놀이터(일반지도 둥근 마당, 위성 청회색 바닥), 유리 쉼터 바닥
   enRect(22, 37, -3, 10.5, C.plant)
-  speckle(22, 37, -3, 10.5, ['#4b5a3c', '#6a604e', '#57503f'], 700, 0.4, 1.2)
+  speckle(22, 37, -3, 10.5, ['#4b5a3c', '#5a7044', '#486238'], 700, 0.4, 1.2)
   c.fillStyle = C.brick
   c.beginPath()
   c.ellipse(41, -3, 12, 9.5, 0, 0, Math.PI * 2)
@@ -628,9 +699,9 @@ export function siteTexture(anisotropy: number, ring = false) {
     line([e, n], [e + sh[0] * L * 0.75, n + sh[1] * L * 0.75], 0.3 * k, 'rgba(25,25,22,0.14)')
     // 잎 없는 가지 그림자는 옅고 성기게, 소나무는 짙게 — 가장자리가 번지도록 세 겹
     for (const [f, a] of [
-      [1, kind === 'pine' ? 0.1 : 0.035],
-      [0.75, kind === 'pine' ? 0.1 : 0.035],
-      [0.5, kind === 'pine' ? 0.1 : 0.03],
+      [1, 0.1],
+      [0.75, 0.1],
+      [0.5, 0.1],
     ]) {
       c.fillStyle = `rgba(20,22,18,${a})`
       c.beginPath()

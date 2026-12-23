@@ -171,7 +171,7 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     const forest = forestTexture(an)
     addForest(groundMat, forest)
     sunlit(groundMat, true)
-    const treeMat = sunlit(canopyMaterial(forest, 1.9), true)
+    const treeMat = sunlit(canopyMaterial(forest, 0.25), true)
     const solidMat = sunlit(canopyMaterial(forest), true)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()

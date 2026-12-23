@@ -120,8 +120,8 @@ export function panoramaTexture(W: number, Hpx: number, anisotropy: number) {
     return base + amp * (fbm(az * 2.7, 5) * 2.2 + (sharp - 0.6) * 1.2)
   }
 
-  const forest = [64, 62, 46] // 겨울 산 사면: 짙은 올리브·갈색
-  const forestNear = [58, 58, 42]
+  const forest = [54, 74, 46] // 여름 산 사면: 짙은 초록
+  const forestNear = [48, 68, 40]
   const rock = [178, 176, 170] // 밝은 회색 화강암
   const rockShade = [128, 128, 126]
   const city = [150, 154, 150]
