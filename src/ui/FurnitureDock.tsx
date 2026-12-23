@@ -19,6 +19,7 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
   const { items } = useFurniture()
   const [tab, setTab] = useState<Category | 'all'>('all')
   const placed = (id: string) => items.some((p) => p.kind === id)
+  const count = (id: string) => items.filter((p) => p.kind === id).length
   const of = (k: FurnitureKind) => k.category ?? 'furniture'
   // 가구가 하나도 없는 갈래는 탭을 내지 않는다
   const tabs = CATEGORIES.filter(([id]) => CATALOG.some((k) => of(k) === id))
@@ -58,7 +59,7 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
                       <small>{dims(k.size)}</small>
                     </span>
                     <span className="cat-state" data-placed={placed(k.id) || undefined}>
-                      {placed(k.id) ? '배치됨' : '미배치'}
+                      {placed(k.id) ? (count(k.id) > 1 ? `배치됨 ${count(k.id)}` : '배치됨') : '미배치'}
                     </span>
                   </button>
                 </li>
@@ -112,6 +113,7 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
       } else if (!id) return
       else if (e.code === 'Enter') furniture.place()
       else if (e.code === 'KeyR') furniture.rotateBy(id, e.shiftKey ? Math.PI / 2 : -Math.PI / 2)
+      else if (e.code === 'KeyC') furniture.copy(id)
       else if (e.code === 'Delete' || e.code === 'Backspace') furniture.remove(id)
     }
     window.addEventListener('keydown', down)
@@ -132,6 +134,9 @@ export function FurnitureDock({ mode, onMode, touch }: { mode: ViewMode; onMode:
           </button>
           <button onClick={() => furniture.rotateBy(sel.id, -Math.PI / 2)}>
             90°{!touch && <Kbd>R</Kbd>}
+          </button>
+          <button onClick={() => furniture.copy(sel.id)}>
+            복제{!touch && <Kbd>C</Kbd>}
           </button>
           <button onClick={() => furniture.remove(sel.id)}>
             삭제{!touch && <Kbd>Del</Kbd>}

@@ -643,6 +643,29 @@ export const furniture = {
   },
 
   /**
+   * 복제: 같은 가구를 하나 더, 원본 바로 옆 빈 자리에 놓고 그것을 고른다(의자 여러 개처럼).
+   * 올려 둔 물건은 같은 면 위에서 먼저 찾고, 자리가 없으면 근처 바닥에 놓는다. 위에 올린 물건까지 따라 복제하지는 않는다.
+   */
+  copy(id: string): boolean {
+    if (!state.editor) return false
+    // 고르고 있던 가구부터 자리를 확정한다(겹친 채로 복제하지 않게)
+    commitOrRevert()
+    const src = find(id)
+    if (!src) return false
+    if (src.y !== undefined) {
+      const lv = levelOf(src)
+      const spot = nearestFree(footprint(src), okFor(state.items, null, src.kind, lv), 1.5)
+      if (spot) {
+        const p = put({ id: newId(), kind: src.kind, x: spot[0], z: spot[1], rot: src.rot }, lv)
+        set({ ...state, items: [...state.items, p] })
+        choose(p.id)
+        return true
+      }
+    }
+    return place(src.kind, src.x, src.z, src.rot)
+  },
+
+  /**
    * 끌어서 옮기기: 막히면 벽·가구에 붙어 미끄러진다. 올려 둔 물건은 그 면 위에서만 움직인다.
    * 이미 겹쳐 있는 동안(돌리다 벽에 걸친 경우)은 막지 않고 커서를 그대로 따라온다 — 빠져나오면 다시 붙어 미끄러진다.
    * 가리킨 자리까지 갔고 그 자리에 놓을 수 있으면 true.
