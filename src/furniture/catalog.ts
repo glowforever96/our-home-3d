@@ -34,6 +34,8 @@ export interface ModelPart {
   points?: [number, number, number][]
   /** 점 사이를 곡선으로 잇는다 */
   smooth?: boolean
+  /** 비침: 1(없으면 1) = 불투명, 0.3 안팎 = 유리·투명 플라스틱 */
+  opacity?: number
 }
 
 /** 가구 목록에서 나눠 보는 갈래 */

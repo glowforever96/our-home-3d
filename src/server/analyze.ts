@@ -35,6 +35,7 @@ const Analysis = z.object({
       color: z.string().describe('#rrggbb'),
       roughness: z.number(),
       metalness: z.number(),
+      opacity: z.number().describe('1 = 불투명. 유리·투명 플라스틱만 0.2~0.5'),
     }),
   ),
   parts: z.array(
@@ -81,7 +82,8 @@ When both are true, build the model from the shapes below. Real products are ful
 - Model the parts a person would notice from across a room: legs, frame, top, seat and back cushions, armrests, drawer and door fronts with the gaps between them, handles, shelves, screens, bases. Leave out screws, stitching and logos. Typical products need 8 to 40 parts; a simple object such as a vase may need only one to three. Foliage can be a handful of overlapping ellipsoids or leaf-shaped extrusions in the plant's colours. An extrusion is paper-thin when seen edge-on, so turn leaves, petals and other thin cut-outs to face different directions (vary rot y and tilt them) so the object reads from every side of the room.
 - Open storage (shelves, bookcases, racks) is built from its panels so it stays open, never as one solid block. Parts may overlap where they join.
 - Use radius for soft or rounded edges (cushions 40 to 80, moulded plastic 10 to 30); leave it 0 for boards and metal.
-- Material colours come from the product photos as #rrggbb, sampled from the lit surface rather than shadows. roughness: fabric 0.9 to 1, matte wood or laminate 0.6 to 0.8, gloss or glass 0.1 to 0.3. metalness: 1 for bare metal, otherwise 0.`
+- Material colours come from the product photos as #rrggbb, sampled from the lit surface rather than shadows. roughness: fabric 0.9 to 1, matte wood or laminate 0.6 to 0.8, gloss or glass 0.1 to 0.3. metalness: 1 for bare metal, otherwise 0.
+- opacity is 1 for everything solid. Only see-through surfaces (clear glass, a smoked plastic lid, an acrylic cover, a glass table top or cabinet door) get 0.2 to 0.5, with the tint as the colour. When a see-through shell has visible contents (shelves, bottles, a water tank), model those contents as their own solid parts inside it.`
 
 export type AnalysisResult =
   | { ok: false; error: string; missing: { dimensions: boolean; appearance: boolean } }
@@ -185,6 +187,7 @@ export async function analyzeShots(shots: Shot[], opts: { model?: string; effort
       color: m && /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color : '#b8b2a7',
       roughness: num(m?.roughness ?? 0.8, 0, 1),
       metalness: num(m?.metalness ?? 0, 0, 1),
+      ...(m && m.opacity < 1 ? { opacity: num(m.opacity, 0.1, 1) } : {}),
       radius: num(p.radius, 0, 500),
       taper: num(p.taper, 0, 4),
       points,

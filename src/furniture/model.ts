@@ -70,14 +70,21 @@ export function buildFurniture(kind: FurnitureKind): THREE.Group {
   for (const p of kind.model ?? []) {
     // 회전체와 관은 속이 비어 안쪽 면이 보일 수 있다 (갓, 그릇, 화병)
     const open = p.shape === 'lathe' || p.shape === 'tube'
-    const key = `${p.color}/${p.roughness}/${p.metalness}/${open}`
+    const opacity = Math.min(Math.max(p.opacity ?? 1, 0.05), 1)
+    const clear = opacity < 1
+    const key = `${p.color}/${p.roughness}/${p.metalness}/${open}/${opacity}`
     let mat = mats.get(key)
     if (!mat) {
       mat = new THREE.MeshStandardMaterial({
         color: p.color,
         roughness: p.roughness,
         metalness: p.metalness,
-        side: open ? THREE.DoubleSide : THREE.FrontSide,
+        // 비치는 부품은 안쪽 면도 그려야 뚜껑·병의 뒷벽이 보인다
+        side: open || clear ? THREE.DoubleSide : THREE.FrontSide,
+        transparent: clear,
+        opacity,
+        // 뒤에 있는 것(속에 든 물건, 다른 유리)을 가리지 않게
+        depthWrite: !clear,
         // 양면 재질은 그림자를 뒷면으로만 그려야 곡면에 줄무늬가 생기지 않는다
         shadowSide: open ? THREE.BackSide : null,
       })
@@ -86,7 +93,9 @@ export function buildFurniture(kind: FurnitureKind): THREE.Group {
     const mesh = new THREE.Mesh(geometry(p), mat)
     mesh.position.set(p.pos[0] * MM, p.pos[1] * MM, p.pos[2] * MM)
     mesh.rotation.set(p.rot[0] * RAD, p.rot[1] * RAD, p.rot[2] * RAD)
-    mesh.castShadow = true
+    // 유리는 그림자를 드리우지 않는다(속이 깜깜해지지 않게)
+    mesh.castShadow = !clear
+    if (clear) mesh.renderOrder = 1
     mesh.receiveShadow = true
     inner.add(mesh)
   }
