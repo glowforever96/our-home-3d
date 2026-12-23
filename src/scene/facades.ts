@@ -390,6 +390,7 @@ export function lowMaterial(map: THREE.Texture) {
         /* glsl */ `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, lowTx.rgb * diffuse * dot(vColor.rgb, vec3(0.42)), lowTx.a);
         // 밤: 학교·상가는 불 켜진 창이 아파트보다 드물고 일찍 꺼진다
+        diffuseColor.rgb += lowTx.rgb * vColor.rgb * vec3(1.0, 0.74, 0.46) * 0.06 * (1.0 - lowTx.a) * uNight;
         float lowOn = step(fhash(floor(vMapUv) * vec2(1.7, 3.1) + 9.0), uLit * 0.55);
         diffuseColor.rgb += vec3(1.0, 0.86, 0.62) * 0.8 * lowTx.a * lowOn * uNight;`,
       )
@@ -514,6 +515,8 @@ export function apartmentMaterial(map: THREE.Texture, pier: readonly [number, nu
       col *= 1.0 - 0.32 * clamp(shd, 0.0, 1.0);
       // 하늘 반사는 밤에 어두워진다(재질 색 = 시간대 색이 곱해진다)
       diffuseColor.rgb *= col;
+      // 밤: 단지 가로등·보안등이 아래층 벽을 따뜻하게 비추고, 위로 갈수록 옅어진다
+      diffuseColor.rgb += col * vec3(1.0, 0.74, 0.46) * (0.075 * (1.0 - smoothstep(0.0, 9.0, storey)) + 0.012) * (1.0 - 0.7 * g) * uNight;
       // 밤: 방(세대의 1/3 칸)마다 불이 켜진다. 난수가 uLit 보다 작은 방만 → 밤이 깊을수록 차례로 꺼진다
       if (uNight > 0.001) {
         float room = floor(tt * 3.0);

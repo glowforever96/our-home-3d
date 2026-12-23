@@ -105,8 +105,8 @@ const MID: Stops = [[-14, '#0a0f1e'], [-8, '#1c2546'], [-4, '#474d7a'], [0, '#85
 const LOW: Stops = [[-14, '#141a2b'], [-8, '#3b3a5c'], [-4, '#a86f86'], [0, '#e3a67c'], [6, '#d8cdbd'], [20, '#bcd0df']]
 const HORIZON: Stops = [[-14, '#20222e'], [-8, '#5b4a5c'], [-4, '#d67a52'], [0, '#ee9860'], [6, '#ead2b2'], [20, '#d3dde3']]
 const BELOW: Stops = [[-14, '#0d0f16'], [-8, '#24222e'], [-4, '#5a4a52'], [0, '#9a8a82'], [6, '#b4b8b4'], [20, '#b9c1c0']]
-/** 창밖 건물·지형·나무에 곱하는 색(낮 = 그대로) */
-const GRADE: Stops = [[-14, '#161a25'], [-8, '#2c3144'], [-4, '#6a667c'], [0, '#c79a7a'], [6, '#f0e0cc'], [20, '#ffffff']]
+/** 창밖 건물·지형·나무에 곱하는 색(낮 = 그대로). 밤에도 도시 불빛이 하늘에 번져 건물 윤곽과 벽면은 어슴푸레 보인다 */
+const GRADE: Stops = [[-14, '#3b4258'], [-8, '#474c63'], [-4, '#6a667c'], [0, '#c79a7a'], [6, '#f0e0cc'], [20, '#ffffff']]
 const SUNLIGHT: Stops = [[0, '#ff9650'], [8, '#ffd3a0'], [25, '#fff1dc']]
 const HEMI_SKY: Stops = [[-14, '#5f6f9c'], [-4, '#8f98c0'], [2, '#f2cfb4'], [12, '#eef4fb']]
 const HEMI_GROUND: Stops = [[-14, '#23232b'], [-4, '#4a4550'], [2, '#b89a80'], [12, '#cdbb9f']]
@@ -205,7 +205,7 @@ export function skyAt(hour: number, season: Season): Sky {
     horizon: ramp(e, HORIZON, new THREE.Color()).multiplyScalar(1 - 0.4 * deep),
     below: ramp(e, BELOW, new THREE.Color()),
     glow: smooth(e, -9, -3) * (1 - smooth(e, 4, 14)),
-    grade: ramp(e, GRADE, new THREE.Color()).multiplyScalar(1 - 0.25 * deep),
+    grade: ramp(e, GRADE, new THREE.Color()).multiplyScalar(1 - 0.22 * deep),
     night,
     lit,
   }

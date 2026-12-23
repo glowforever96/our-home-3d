@@ -29,6 +29,7 @@ import {
   pineGeometry,
   rockGeometry,
   treeGeometry,
+  lampTexture,
 } from './surroundings'
 
 /**
@@ -220,7 +221,14 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
       cars.setColorAt(i, col.set(CAR_COLORS[Math.floor(r * CAR_COLORS.length)]))
     }
     cars.computeBoundingSphere()
+    // 가로등: 기둥은 낮에도 보이고, 불빛 두 재질은 밤에만 더해 그린다(색 = 밝기)
+    const lampTex = lampTexture()
+    const lit = { map: lampTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false } as const
     return {
+      lampTex,
+      poleMat: basic({}),
+      poolMat: new THREE.MeshBasicMaterial({ ...lit, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      headMat: new THREE.PointsMaterial({ ...lit, size: 4.2, sizeAttenuation: true }),
       mats,
       groundMat,
       roadMat: basic({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -248,12 +256,13 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
 
   useEffect(
     () => () => {
-      for (const mat of [...near.mats, near.groundMat, near.roadMat, near.treeMat, near.solidMat, near.siteMat, near.ringMat, near.branchMat, near.propsMat, near.digitMat]) {
+      for (const mat of [...near.mats, near.groundMat, near.roadMat, near.treeMat, near.solidMat, near.siteMat, near.ringMat, near.branchMat, near.propsMat, near.digitMat, near.poleMat, near.poolMat, near.headMat]) {
         mat.map?.dispose()
         mat.dispose()
       }
       for (const g of [near.neighbours.buildings, near.neighbours.digits, near.own, near.ground.terrain, near.ground.roads, near.trees.geometry, near.pines.geometry, near.rocks.geometry, near.wallRocks.geometry, near.branchTrees.geometry, near.ground.site, near.ground.siteRing]) g.dispose()
       near.ground.props?.dispose()
+      if (near.ground.lamps) for (const g of Object.values(near.ground.lamps)) g.dispose()
       near.wallRocks.dispose()
       near.branchTrees.dispose()
       near.trees.dispose()
@@ -294,9 +303,11 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     fog.color.copy(sky.horizon)
     NIGHT.uNight.value = sky.night
     NIGHT.uLit.value = sky.lit
-    const tinted = [...near.mats, near.groundMat, near.roadMat, near.treeMat, near.solidMat, near.siteMat, near.ringMat, near.branchMat, near.propsMat, near.digitMat, pano.pano]
+    const tinted = [...near.mats, near.groundMat, near.roadMat, near.treeMat, near.solidMat, near.siteMat, near.ringMat, near.branchMat, near.propsMat, near.digitMat, near.poleMat, pano.pano]
     for (const h of [near.houseWalls, near.houseRoofs, near.cars]) tinted.push(h.material as THREE.MeshBasicMaterial)
     for (const mat of tinted) mat.color.copy(sky.grade)
+    near.poolMat.color.setScalar(0.36 * sky.night)
+    near.headMat.color.setScalar(1.5 * sky.night)
   }, [sky, pano, near, fog])
 
   const [cx, , cz] = HOUSE_CENTER.toArray()
@@ -320,6 +331,13 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
       <mesh geometry={near.ground.siteRing} material={near.ringMat} renderOrder={1} />
       <mesh geometry={near.ground.site} material={near.siteMat} renderOrder={2} />
       {near.ground.props && <mesh geometry={near.ground.props} material={near.propsMat} />}
+      {near.ground.lamps && (
+        <>
+          <mesh geometry={near.ground.lamps.poles} material={near.poleMat} />
+          <mesh geometry={near.ground.lamps.pools} material={near.poolMat} renderOrder={3} visible={sky.night > 0.001} />
+          <points geometry={near.ground.lamps.heads} material={near.headMat} renderOrder={4} visible={sky.night > 0.001} />
+        </>
+      )}
       {near.wallRocks.count > 0 && <primitive object={near.wallRocks} />}
       {near.branchTrees.count > 0 && <primitive object={near.branchTrees} />}
       {near.trees.count > 0 && <primitive object={near.trees} />}

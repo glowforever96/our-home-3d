@@ -772,7 +772,8 @@ export function siteGeometry(heightAt: (x: number, z: number) => number, ring = 
 }
 
 /** 지면 위 높이(모델 y) — 차·나무·소품을 세울 때 */
-function makeYAt(heightAt: (x: number, z: number) => number) {
+/** 단지 지면 높이(모델 y) — 인자는 단지 좌표(동, 북) */
+export function makeYAt(heightAt: (x: number, z: number) => number) {
   return (e: number, n: number) => {
     const [x, z] = localToModel(e, n)
     return elevationToY(designAbs(e, n, heightAt(x, z) - elevationToY(0)))

@@ -11,10 +11,11 @@ import {
   STOREY_M,
   elevationToY,
   localToModel,
+  modelToLocal,
 } from '../site/orientation'
 import { HOUSE_CENTER, SUN_DIR } from './sun'
 import { buildingFix, horizonBias } from './siteFixes'
-import { inSite, siteAltSamples, siteCars, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
+import { inSite, makeYAt, siteAltSamples, siteCars, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
 import { CORE_DEPTH_M, NORTH_CORE, PIER_DEPTH_M, SOUTH_PIER, UNIT_M } from './facades'
 
 /**
@@ -813,10 +814,126 @@ export function groundGeometry(withTrees: boolean) {
   pines.push(...yardTrees.pines)
   const props = withTrees ? siteProps(heightAt) : null
   const wallRocks = withTrees ? siteRocks(heightAt) : []
-  return { terrain, roads, trees, pines, rocks, houses, cars, site, siteRing, branchTrees: yardTrees.trees, props, wallRocks }
+  // ── 가로등: 길 따라 일정 간격으로 양쪽에 번갈아(자리는 임의 — 실제 위치를 확인한 것은 아니다)
+  const lampSpots: number[] = [] // x, 바닥 y, z, 등 높이, 색 난수
+  if (withTrees) {
+    const siteY = makeYAt(heightAt)
+    const groundY = (x: number, z: number) => {
+      if (!inSite(x, z)) return heightAt(x, z) + lift
+      const [e, n] = modelToLocal(x, z)
+      return siteY(e, n)
+    }
+    osm.roads.forEach((road, ri) => {
+      const pts = road.pts.map(([e, n]) => localToModel(e, n))
+      const walk = road.w < 4
+      const gap = walk ? 20 : road.w >= 10 ? 32 : 24
+      const off = road.w / 2 + (walk ? 0.5 : 1)
+      const tall = walk ? 4 : road.w >= 10 ? 9 : 6
+      let run = gap * (0.2 + 0.8 * hash(ri * 7.31 + 1))
+      let side = hash(ri * 3.17 + 2) > 0.5 ? 1 : -1
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, az] = pts[i]
+        const [bx, bz] = pts[i + 1]
+        const len = Math.hypot(bx - ax, bz - az)
+        if (len < 0.1) continue
+        const tx = (bx - ax) / len
+        const tz = (bz - az) / len
+        for (; run <= len; run += gap, side = -side) {
+          const x = ax + tx * run - tz * off * side
+          const z = az + tz * run + tx * off * side
+          if (Math.hypot(x - cx, z - cz) > 460 || blocked(x, z)) continue
+          let crowded = false
+          for (let k = 0; k < lampSpots.length && !crowded; k += 5) crowded = (lampSpots[k] - x) ** 2 + (lampSpots[k + 2] - z) ** 2 < 12 * 12
+          if (crowded) continue
+          lampSpots.push(x, groundY(x, z), z, tall, hash(x * 5.3 + z * 9.1))
+        }
+        run -= len
+      }
+    })
+  }
+  const lamps = lampSpots.length ? lampGeometry(lampSpots) : null
+  return { terrain, roads, trees, pines, rocks, houses, cars, site, siteRing, branchTrees: yardTrees.trees, props, wallRocks, lamps }
 }
 
 /** 정점 색 굽기(부드러운 법선): 위가 밝고, 해(남남서) 쪽 면이 밝고, 밑은 어둡다 */
+/**
+ * 가로등 세 메시: 기둥(정점 색), 등 머리 불빛(점), 바닥에 떨어지는 빛(땅에 깔린 사각형, 더해 그린다).
+ * 실제 조명이 아니라 그림만 얹는 것이라 등 개수와 상관없이 그리기 호출은 세 번이다.
+ */
+function lampGeometry(spots: number[]) {
+  const pp: number[] = []
+  const pc: number[] = []
+  const hp: number[] = []
+  const hc: number[] = []
+  const lp: number[] = []
+  const lu: number[] = []
+  const lc: number[] = []
+  const c = new THREE.Color()
+  const warm = new THREE.Color('#ffb066')
+  const white = new THREE.Color('#ffe9cf')
+  const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, k: number) => {
+    const v = [
+      [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1],
+      [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1],
+    ]
+    const faces: [number[], number][] = [
+      [[0, 4, 5, 1], 0.7], [[1, 5, 6, 2], 0.85], [[2, 6, 7, 3], 1], [[3, 7, 4, 0], 0.8], [[4, 7, 6, 5], 1.1],
+    ]
+    for (const [f, sh] of faces)
+      for (const i of [f[0], f[1], f[2], f[0], f[2], f[3]]) {
+        pp.push(v[i][0], v[i][1], v[i][2])
+        pc.push(0.36 * k * sh, 0.37 * k * sh, 0.39 * k * sh)
+      }
+  }
+  for (let i = 0; i < spots.length; i += 5) {
+    const [x, y, z, tall, r] = spots.slice(i, i + 5)
+    box(x - 0.08, y - 1, z - 0.08, x + 0.08, y + tall, z + 0.08, 1)
+    box(x - 0.28, y + tall, z - 0.16, x + 0.28, y + tall + 0.14, z + 0.16, 1.2)
+    // 나트륨등(주황) 과 LED(따뜻한 흰색) 가 섞여 있다
+    c.copy(warm).lerp(white, r > 0.6 ? 0.75 : 0.1).multiplyScalar(0.8 + 0.4 * ((r * 13) % 1))
+    hp.push(x, y + tall - 0.05, z)
+    hc.push(c.r, c.g, c.b)
+    const rad = tall * 2.1 + 2
+    const yy = y + 0.25
+    const q = [
+      [-1, -1], [1, -1], [1, 1],
+      [-1, -1], [1, 1], [-1, 1],
+    ]
+    for (const [u, w] of q) {
+      // 위를 보는 면이 되게(+y 법선): (x, z) 를 시계 반대로
+      lp.push(x + u * rad, yy, z - w * rad)
+      lu.push(u * 0.5 + 0.5, w * 0.5 + 0.5)
+      lc.push(c.r, c.g, c.b)
+    }
+  }
+  const make = (pos: number[], col: number[], uv?: number[]) => {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    return g
+  }
+  return { poles: make(pp, pc), heads: make(hp, hc), pools: make(lp, lc, lu) }
+}
+
+/** 가운데가 밝고 가장자리로 스러지는 둥근 빛(등 머리 번짐·바닥 빛 공용) */
+export function lampTexture() {
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = 128
+  const g = cv.getContext('2d')!
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.12, 'rgba(255,255,255,0.72)')
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.26)')
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.05)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 128)
+  const t = new THREE.CanvasTexture(cv)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 function bakeCanopy(g: THREE.BufferGeometry, top: number) {
   g.computeVertexNormals()
   const p = g.getAttribute('position')
