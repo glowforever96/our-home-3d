@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import raw from '../site/site-data.json'
 import osm from '../site/osm-ground.json'
-import { H } from '../house/plan'
+import { ENTRY_Z, H } from '../house/plan'
 import {
   GROUND_Y,
   SLAB_DEPTH_M,
@@ -550,7 +550,8 @@ export function ownBuildingGeometry() {
     [x0, z1],
   ]
   const top = GROUND_Y + raw.building129.heightM
-  const floorTop = -0.04
+  // 아래층 덩어리 윗면은 집에서 가장 낮은 바닥(현관 타일 ENTRY_Z)보다 아래에 둔다 — 옥상 색 윗면이 현관 바닥 위로 비치지 않게
+  const floorTop = ENTRY_Z / 1000 - 0.04
   const ceilBottom = H / 1000 + 0.03
   const B = new Builder()
   const common = {
