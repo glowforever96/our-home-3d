@@ -162,6 +162,8 @@ export interface Sky {
   hemiIntensity: number
   ambient: number
   envIntensity: number
+  /** 창밖 해 그림자와 해 쪽 벽면 밝기의 세기(낮 1, 해가 지면 0 — 밤에는 구운 음영 그대로) */
+  sunShade: number
   /** 실내등 밝기 배율(낮 1) */
   lamps: number
   exposure: number
@@ -192,6 +194,8 @@ export function skyAt(hour: number, season: Season): Sky {
     elevation: e,
     sunColor: ramp(e, SUNLIGHT, new THREE.Color()),
     sunIntensity: 4.2 * day,
+    // 창 불빛이 켜지기 시작하는 고도(0.5°) 위에서만: 그림자가 불 켜진 창을 어둡게 하지 않게
+    sunShade: smooth(e, 0.5, 4),
     hemiSky: ramp(e, HEMI_SKY, new THREE.Color()),
     hemiGround: ramp(e, HEMI_GROUND, new THREE.Color()),
     hemiIntensity: 0.07 + 0.43 * smooth(e, -8, 8),

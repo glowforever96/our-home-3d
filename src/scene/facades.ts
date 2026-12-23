@@ -354,23 +354,96 @@ export function apartmentTextures(anisotropy: number) {
   return { south, north, end }
 }
 
+/** 저층 건물 입면 종류(아틀라스 칸 번호) — siteFixes.ts 가 건물마다 고른다 */
+export const LOW_FACES = { window: 0, brick: 1, glass: 2, arch: 3 } as const
+const LOW_FACE_COUNT = 4
+
 /**
- * 저층·학교·대학 건물 창 텍스처(한 장 = 창 한 칸 4.5m × 한 층 3.4m). 벽은 흰색(정점 색 = 벽돌·석재 색과 곱해짐),
- * 유리는 알파 마스크로 표시해 재질이 벽 색에 물들지 않게 되돌린다.
+ * 저층·학교·대학 건물 입면 아틀라스(한 칸 = 창 한 칸 4.5m × 한 층 3.4m, 네 종류를 가로로 나란히).
+ * 벽은 흰색(정점 색 = 벽돌·석재 색과 곱해짐), 유리는 알파 마스크로 표시해 재질이 벽 색에 물들지 않게 되돌린다.
+ * 0 큰 창(일반) / 1 벽돌 벽에 작은 창(초등학교 북쪽 면, 거리뷰 2026-02) / 2 유리 커튼월(대학 원통 탑) / 3 석재 벽에 아치 창(대학)
  */
 export function lowTexture(anisotropy: number) {
+  const CW = 128
   return atlas(
-    128,
+    CW * LOW_FACE_COUNT,
     96,
     (c, m) => {
-      paint(c, '#f2f1ee', 0, 0, 128, 96, 140)
-      // 층 띠(슬래브·인방)
-      rect(c, 'rgba(0,0,0,0.10)', 0, 0, 128, 8)
-      rect(c, 'rgba(255,255,255,0.25)', 0, 8, 128, 2)
+      // 0 — 큰 창
+      paint(c, '#f2f1ee', 0, 0, CW, 96, 140)
+      rect(c, 'rgba(0,0,0,0.10)', 0, 0, CW, 8) // 층 띠(슬래브·인방)
+      rect(c, 'rgba(255,255,255,0.25)', 0, 8, CW, 2)
       rect(c, 'rgba(0,0,0,0.3)', 17, 23, 94, 47)
       sash(c, m, 18, 24, 92, 45, 3, -0.15)
       rect(c, '#d8d6d0', 15, 69, 98, 4)
       streak(c, 22, 73, 84, 22, 0.08)
+      // 1 — 벽돌: 켜 줄눈, 층마다 짙은 띠, 작은 창(유리블록) 위에 환기구
+      let x = CW
+      paint(c, '#f1efec', x, 0, CW, 96, 150)
+      for (let y = 3; y < 96; y += 4) rect(c, 'rgba(60,40,36,0.10)', x, y, CW, 1)
+      for (let i = 0; i < 40; i++) rect(c, `rgba(60,36,30,${0.05 + 0.08 * hash(i * 3.1)})`, x + hash(i * 1.7) * 120, Math.floor(hash(i * 2.3) * 24) * 4, 8, 3)
+      rect(c, 'rgba(50,34,34,0.32)', x, 0, CW, 5)
+      rect(c, 'rgba(0,0,0,0.3)', x + 77, 37, 30, 26)
+      sash(c, m, x + 78, 38, 28, 24, 2, 0.2)
+      rect(c, '#cfcac2', x + 75, 62, 34, 3)
+      rect(c, 'rgba(40,30,30,0.5)', x + 86, 26, 10, 7)
+      streak(c, x + 80, 65, 24, 26, 0.1)
+      // 2 — 유리 커튼월: 층마다 스팬드럴 띠, 세로 멀리언 두 줄
+      x = CW * 2
+      glass(c, m, x, 0, CW, 96, 0.25)
+      rect(c, 'rgba(20,40,60,0.45)', x, 70, CW, 26)
+      m.fillStyle = 'rgb(120,120,120)'
+      m.fillRect(x, 70, CW, 26)
+      for (const mx of [0, 62]) {
+        rect(c, '#c9ced2', x + mx, 0, 4, 96)
+        m.fillStyle = '#000'
+        m.fillRect(x + mx, 0, 4, 96)
+      }
+      rect(c, '#c9ced2', x, 68, CW, 3)
+      m.fillStyle = '#000'
+      m.fillRect(x, 68, CW, 3)
+      // 3 — 석재 판 벽 + 위가 둥근 긴 창
+      x = CW * 3
+      paint(c, '#f0efec', x, 0, CW, 96, 160)
+      for (let y = 0; y < 96; y += 16) rect(c, 'rgba(70,70,76,0.14)', x, y, CW, 1)
+      for (let gx = 0; gx < CW; gx += 32) rect(c, 'rgba(70,70,76,0.12)', x + gx, 0, 1, 96)
+      rect(c, 'rgba(0,0,0,0.10)', x, 0, CW, 6)
+      for (const [ctx, col] of [
+        [c, 'rgba(0,0,0,0.35)'],
+        [m, '#000'],
+      ] as [Ctx, string][]) {
+        ctx.fillStyle = col
+        ctx.beginPath()
+        ctx.arc(x + 64, 40, 39, Math.PI, 0)
+        ctx.rect(x + 25, 40, 78, 46)
+        ctx.fill()
+      }
+      c.save()
+      c.beginPath()
+      c.arc(x + 64, 40, 36, Math.PI, 0)
+      c.rect(x + 28, 40, 72, 43)
+      c.clip()
+      const g = c.createLinearGradient(0, 4, 0, 83)
+      g.addColorStop(0, 'rgb(104,138,150)')
+      g.addColorStop(0.3, 'rgb(48,84,96)')
+      g.addColorStop(1, 'rgb(26,46,54)')
+      c.fillStyle = g
+      c.fillRect(x + 28, 4, 72, 80)
+      c.restore()
+      m.fillStyle = '#fff'
+      m.beginPath()
+      m.arc(x + 64, 40, 36, Math.PI, 0)
+      m.rect(x + 28, 40, 72, 43)
+      m.fill()
+      for (const fx of [x + 51, x + 75]) {
+        rect(c, '#d9dad6', fx, 6, 2, 77)
+        m.fillStyle = '#000'
+        m.fillRect(fx, 6, 2, 77)
+      }
+      rect(c, '#d9dad6', x + 28, 40, 72, 2)
+      m.fillStyle = '#000'
+      m.fillRect(x + 28, 40, 72, 2)
+      rect(c, '#d6d4ce', x + 23, 85, 82, 4)
     },
     anisotropy,
   )
@@ -384,7 +457,17 @@ export function lowMaterial(map: THREE.Texture) {
     sh.uniforms.uLit = NIGHT.uLit
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GLSL_NIGHT)
-      .replace('#include <map_fragment>', 'vec4 lowTx = texture2D(map, vMapUv);\ndiffuseColor.rgb *= lowTx.rgb;')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `// uv.x = 입면 종류 × 1000 + 칸 번호 + 칸 안 위치 → 아틀라스의 그 종류 칸만 되풀이한다
+        float lowFace = floor(vMapUv.x / 1000.0 + 0.0005);
+        float lowU = vMapUv.x - lowFace * 1000.0;
+        vec2 lowScale = vec2(${(1 / LOW_FACE_COUNT).toFixed(4)}, 1.0);
+        vec4 lowTx = textureGrad(map, vec2((clamp(fract(lowU), 0.004, 0.996) + lowFace) * lowScale.x, vMapUv.y), dFdx(vMapUv) * lowScale, dFdy(vMapUv) * lowScale);
+        // 칸마다 유리 밝기가 조금씩 다르다(블라인드·실내 밝기)
+        lowTx.rgb *= mix(1.0, 0.75 + 0.5 * fhash(floor(vMapUv) * vec2(1.3, 2.7) + 4.0), lowTx.a);
+        diffuseColor.rgb *= lowTx.rgb;`,
+      )
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>

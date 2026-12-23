@@ -35,6 +35,11 @@ const RSKIRT = 14
 const YARD = { e0: 28, e1: 146, n0: -172, n1: -98 }
 const ROUT = { e0: RING.e0 - RSKIRT, e1: Math.max(RING.e1 + RSKIRT, YARD.e1), n0: Math.min(RING.n0 - RSKIRT, YARD.n0), n1: RING.n1 + RSKIRT }
 const inYard = (e: number, n: number) => e > YARD.e0 && e < YARD.e1 && n > YARD.n0 && n < YARD.n1
+/** 모델 좌표가 학교 운동장 칸 안인가 — 숲 나무가 트랙·축구장 위에 서지 않게 */
+export function inSchoolYard(x: number, z: number) {
+  const [e, n] = modelToLocal(x, z)
+  return inYard(e, n)
+}
 const RMPP = 0.8
 const ringDist = (e: number, n: number) => Math.min(e - RING.e0, RING.e1 - e, n - RING.n0, RING.n1 - n)
 

@@ -14,8 +14,9 @@ import {
   modelToLocal,
 } from '../site/orientation'
 import { HOUSE_CENTER, SUN_DIR } from './sun'
+import { NIGHT } from './daylight'
 import { buildingFix, horizonBias } from './siteFixes'
-import { inSite, makeYAt, siteAltSamples, siteCars, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
+import { inSchoolYard, inSite, makeYAt, siteAltSamples, siteCars, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
 import { CORE_DEPTH_M, NORTH_CORE, PIER_DEPTH_M, SOUTH_PIER, UNIT_M } from './facades'
 
 /**
@@ -372,18 +373,70 @@ function addApartment(B: Builder, p: Apt, digits: number[]) {
   }
 }
 
-/** 저층 건물(상자 + 창 줄) */
-function addLow(B: Builder, pts0: Pt[], base: number, top: number, v0: number, wall: THREE.Color, roof: THREE.Color) {
+const PARAPET_M = 0.9
+
+/** 옥상 위 상자(계단실·물탱크). 가로 방향 = ang */
+function roofBox(B: Builder, cx: number, cz: number, w: number, d: number, ang: number, y0: number, y1: number, wall: THREE.Color, top: THREE.Color) {
+  const c = Math.cos(ang)
+  const s = Math.sin(ang)
+  const pts = outward(
+    [
+      [-w, -d],
+      [w, -d],
+      [w, d],
+      [-w, d],
+    ].map(([u, v]): Pt => [cx + (u * c - v * s) / 2, cz + (u * s + v * c) / 2]),
+  )
+  for (let i = 0; i < 4; i++) B.wall(ROOF_GROUP, pts[i], pts[(i + 1) % 4], y0, y1, 0, 0, 0, 0, wall)
+  B.cap(pts, y1, top)
+}
+
+/**
+ * 저층 건물(상자 + 창 줄). face = 입면 종류(facades.ts LOW_FACES), seed = 건물마다 다른 난수.
+ * roofed 면 지붕 둘레에 파라펫을 올리고, 넓은 옥상에는 계단실과 물탱크를 얹는다(자리는 임의 — 실제 위치를 확인한 것은 아니다)
+ */
+function addLow(B: Builder, pts0: Pt[], base: number, top: number, v0: number, wall: THREE.Color, roof: THREE.Color, face = 0, seed = 0, roofed = true) {
   const pts = outward(pts0)
+  const rim = wall.clone().lerp(PARAPET, 0.45)
+  let longest = 0
+  let ang = 0
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i]
     const b = pts[(i + 1) % pts.length]
     const len = Math.hypot(b[0] - a[0], b[1] - a[1])
     if (len < 0.05) continue
+    if (len > longest) {
+      longest = len
+      ang = Math.atan2(b[1] - a[1], b[0] - a[0])
+    }
     const n = Math.max(1, Math.round(len / LOW_BAY_M))
-    B.wall(3, a, b, base, top, 0, n, (base - v0) / 3.4, (top - v0) / 3.4, wall)
+    B.wall(3, a, b, base, top, face * 1000, face * 1000 + n, (base - v0) / 3.4, (top - v0) / 3.4, wall)
+    if (roofed) B.wall(ROOF_GROUP, a, b, top, top + PARAPET_M, 0, 0, 0, 0, rim)
   }
+  if (!roofed) return
   B.cap(pts, top, roof)
+  let area = 0
+  let cx = 0
+  let cz = 0
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i]
+    const [bx, bz] = pts[(i + 1) % pts.length]
+    area += (ax * bz - bx * az) / 2
+    cx += ax / pts.length
+    cz += az / pts.length
+  }
+  if (Math.abs(area) < 220) return
+  const boxes: [number, number, number, number, THREE.Color][] = [[5.2, 4.2, 3.2, 0.28, wall.clone().lerp(PARAPET, 0.2)]]
+  if (Math.abs(area) > 520) boxes.push([3.4, 3.4, 2.2, -0.3, new THREE.Color('#c9c7bd')])
+  for (const [k, [w, d, h, along, col]] of boxes.entries()) {
+    const off = longest * along * (0.5 + 0.5 * hash(seed * 3.7 + k))
+    const x = cx + Math.cos(ang) * off
+    const z = cz + Math.sin(ang) * off
+    // 옥상 안에 온전히 들어갈 때만
+    const r = Math.hypot(w, d) / 2 + 1
+    if (![0, 1, 2, 3].every((q) => inPoly(x + r * Math.cos(ang + Math.PI / 4 + (q * Math.PI) / 2), z + r * Math.sin(ang + Math.PI / 4 + (q * Math.PI) / 2), pts))) continue
+    roofBox(B, x, z, w, d, ang, top, top + h, col, roof.clone().lerp(PARAPET, 0.3))
+  }
 }
 
 /**
@@ -401,8 +454,10 @@ const KIND_WALL: Record<string, string[]> = {
 }
 /** 다른 단지 아파트 톤(텍스처에 곱한다) */
 const APT_TINTS = ['#f4f1ea', '#eef0f2', '#f6f4ee', '#ece9e2']
+/** 우리 단지 동 지붕: 연한 녹색 방수 도장(카카오 스카이뷰). 이웃 단지는 녹색·회백색이 섞여 있다 */
+const COMPLEX_ROOF = '#9dbfa8'
 const KIND_ROOFS: Record<string, string[]> = {
-  apartments: ['#8a8c8b'],
+  apartments: [COMPLEX_ROOF, '#b9bbb8', '#8a8c8b'],
   residential: ['#5f8f6c', '#4f7fae', '#8e908f', '#8a5848', '#5a8a70'],
   house: ['#5f8f6c', '#4f7fae', '#8a5848', '#8e908f'],
   school: ['#5f8f6c'],
@@ -422,13 +477,17 @@ export function neighbourGeometry(detail: boolean) {
     const fix = buildingFix(b)
     const ground = elevationToY(fix.ground ?? b.ground)
     const roofs = KIND_ROOFS[b.kind] ?? DEFAULT_ROOFS
-    const roof = new THREE.Color(fix.roof ?? roofs[Math.floor(hash(i + 3) * roofs.length)])
     const pts = b.polygon.map(([e, n]) => localToModel(e, n))
     const tall = b.kind === 'apartments' && b.heightM > 20
+    const roof = new THREE.Color(fix.roof ?? (tall && b.sameComplex ? COMPLEX_ROOF : roofs[Math.floor(hash(i + 3) * roofs.length)]))
     if (!tall) {
       const palette = KIND_WALL[b.kind] ?? KIND_WALL.residential
       const wall = new THREE.Color(fix.wall ?? palette[Math.floor(hash(i) * palette.length)]).multiplyScalar(0.95 + 0.07 * hash(i + 7))
-      addLow(B, pts, ground - BURY_M, ground + (fix.heightM ?? b.heightM), ground, wall, roof)
+      const top = ground + (fix.heightM ?? b.heightM)
+      if (fix.band) {
+        addLow(B, pts, ground - BURY_M, top - fix.band.h, ground, wall, roof, fix.face ?? 0, i, false)
+        addLow(B, pts, top - fix.band.h, top, ground, new THREE.Color(fix.band.wall), roof, 0, i)
+      } else addLow(B, pts, ground - BURY_M, top, ground, wall, roof, fix.face ?? 0, i)
       continue
     }
     // 단지 동은 거의 같은 도장(흰 바탕 = 텍스처 그대로), 다른 단지는 살짝 다른 톤
@@ -487,7 +546,7 @@ export function ownBuildingGeometry() {
     v0: 0,
     storey: STOREY_M,
     wall: new THREE.Color('#ffffff'),
-    roof: new THREE.Color(KIND_ROOFS.apartments[0]),
+    roof: new THREE.Color(COMPLEX_ROOF),
     detail: false,
     uOff: 0,
   }
@@ -497,6 +556,58 @@ export function ownBuildingGeometry() {
   return B.build()
 }
 
+
+/**
+ * 해 그림자를 드리우는 덩어리(sunShadow.ts 깊이 그림용): 건물 외곽선을 그대로 세운 기둥 + 우리 동 + 저층 주택 상자.
+ * 벽기둥·코어 같은 요철은 뺀다 — 입면 텍스처에 이미 그늘이 있고, 깊이 그림 해상도(0.4m)로는 얼룩만 생긴다.
+ * houses = groundGeometry().houses
+ */
+export function shadowCasterGeometry(houses: number[]) {
+  const pos: number[] = []
+  const prism = (pts: Pt[], y0: number, y1: number) => {
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]
+      const b = pts[(i + 1) % pts.length]
+      pos.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1])
+    }
+    const tris = THREE.ShapeUtils.triangulateShape(
+      pts.map(([x, z]) => new THREE.Vector2(x, z)),
+      [],
+    )
+    for (const tri of tris) for (const i of tri) pos.push(pts[i][0], y1, pts[i][1])
+  }
+  for (const b of raw.buildings) {
+    if (b.id === OUR_BUILDING_ID) continue
+    const fix = buildingFix(b)
+    const ground = elevationToY(fix.ground ?? b.ground)
+    const tall = b.kind === 'apartments' && b.heightM > 20
+    prism(
+      b.polygon.map(([e, n]) => localToModel(e, n)),
+      ground - BURY_M,
+      ground + (tall ? b.heightM : (fix.heightM ?? b.heightM)),
+    )
+  }
+  prism(
+    [
+      [-0.1, -0.1],
+      [SLAB_DEPTH_M - 0.1, -0.1],
+      [SLAB_DEPTH_M - 0.1, SLAB_LENGTH_M - 0.1],
+      [-0.1, SLAB_LENGTH_M - 0.1],
+    ],
+    GROUND_Y - BURY_M,
+    GROUND_Y + raw.building129.heightM,
+  )
+  for (let i = 0; i < houses.length; i += 8) {
+    const [x, y, z, w, d, h, rot] = houses.slice(i, i + 7)
+    const c = Math.cos(rot)
+    const s = Math.sin(rot)
+    const corner = (u: number, v: number): Pt => [x + (u * w * c + v * d * s) / 2, z + (-u * w * s + v * d * c) / 2]
+    prism([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], y, y + h * 1.02)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  return g
+}
 
 /**
  * 지면 — 집 중심에서 퍼지는 극좌표 격자 지형 + OSM 도로 띠 + 나무 덩어리 자리.
@@ -640,6 +751,7 @@ export function groundGeometry(withTrees: boolean) {
   const rp: number[] = []
   const rc: number[] = []
   const lift = 0.9
+  const centreLine = new THREE.Color('#c9a53a').multiplyScalar(0.95 + 0.25 * SUN_DIR.y)
   for (const road of osm.roads) {
     const pts = road.pts.map(([e, n]) => localToModel(e, n))
     c.set(road.w >= 10 ? '#6c6e70' : road.w >= 4 ? '#858784' : '#b3a995').multiplyScalar(0.95 + 0.25 * SUN_DIR.y)
@@ -673,6 +785,22 @@ export function groundGeometry(withTrees: boolean) {
         for (const v of q) {
           rp.push(v[0], v[1], v[2])
           rc.push(c.r, c.g, c.b)
+        }
+        // 차도 가운데 황색 중앙선(거리뷰: 단지 둘레 길과 대학 서경로 모두 황색 실선). 보행로·골목은 뺀다
+        if (road.w >= 6) {
+          const k = 0.1 / (road.w * 0.5)
+          const ly = 0.14
+          for (const [vx, vy, vz] of [
+            [p0x - nx * k, y0 + ly, p0z - nz * k],
+            [p1x - nx * k, y1 + ly, p1z - nz * k],
+            [p1x + nx * k, y1 + ly, p1z + nz * k],
+            [p0x - nx * k, y0 + ly, p0z - nz * k],
+            [p1x + nx * k, y1 + ly, p1z + nz * k],
+            [p0x + nx * k, y0 + ly, p0z + nz * k],
+          ]) {
+            rp.push(vx, vy, vz)
+            rc.push(centreLine.r, centreLine.g, centreLine.b)
+          }
         }
       }
     }
@@ -757,7 +885,7 @@ export function groundGeometry(withTrees: boolean) {
         // 단지 가까이 평지에 홀로 선 덩어리(근거 없는 나무)는 두지 않는다 — 숲 안만
         if (h > dense && d < 300) continue
         // 건물 안(조감도에서 보이는 우리 동 아래 포함)에는 심지 않는다. 우리 동 둘레는 위성으로 확인한 자리에만(siteGround.ts)
-        if (footprints.some((p) => inPoly(x, z, p)) || inSite(x, z, 3)) continue
+        if (footprints.some((p) => inPoly(x, z, p)) || inSite(x, z, 3) || inSchoolYard(x, z)) continue
         const k = 0.8 + 0.45 * hash(h * 53)
         // 가파른 숲 비탈엔 나무 대신 화강암 노두(대학 언덕 동쪽 절벽, 항공뷰 nv-a5)
         if (w > 0.5 && d > 300 && d < 420 && hash(h * 31) < 0.09) {
@@ -974,12 +1102,12 @@ function lump(rx: number, ry: number, y: number, seed: number) {
  * 숲에 빽빽이 세우면 수관 윗면이 오르내리며 실루엣과 음영이 생긴다. 가지 결은 재질이 숲 텍스처로 입힌다
  */
 export function treeGeometry() {
-  return bakeCanopy(lump(3.1, 2.5, 7.6, 0), 10)
+  return bakeCanopy(lump(2.7, 3.3, 7.4, 0), 10.5)
 }
 
 /** 소나무 = 높은 줄기 위 우산형 짙은 수관(한국 소나무) */
 export function pineGeometry() {
-  return bakeCanopy(lump(2.6, 1.7, 9.8, 7), 11.5)
+  return bakeCanopy(lump(2.2, 2.9, 9.4, 7), 12.2)
 }
 
 /** 바위 노두 = 낮고 넓은 덩어리 */
@@ -1119,6 +1247,48 @@ export function houseGeometries() {
   walls.dispose()
   return { wallGeo, roofGeo }
 }
+/**
+ * 저층 주택 벽 재질: 벽면에 층마다 창을 그려 넣는다(세계 좌표로 칸을 나눠 집마다 다르다). 밤에는 일부 창에 불이 켜진다.
+ * 멀리서는 창이 점으로 깜박이므로 350m 밖부터 스러진다
+ */
+export function houseMaterial() {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = NIGHT.uNight
+    sh.uniforms.uLit = NIGHT.uLit
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHw;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHw = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        uniform float uNight;
+        uniform float uLit;
+        varying vec3 vHw;
+        float hhash(vec2 p) {
+          p = fract(p * vec2(0.1031, 0.1030));
+          p += dot(p, p.yx + 33.33);
+          return fract((p.x + p.y) * p.x);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        vec3 hn = normalize(cross(dFdx(vHw), dFdy(vHw)));
+        if (abs(hn.y) < 0.5) {
+          vec2 cell = vec2(dot(vHw.xz, vec2(-hn.z, hn.x)) / 3.3, vHw.y / 2.9);
+          vec2 f = fract(cell);
+          float h = hhash(floor(cell) + floor(hn.xz * 2.0 + 0.5) * 7.0);
+          float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.32, f.y) * step(f.y, 0.78) * step(0.22, h);
+          win *= 1.0 - smoothstep(350.0, 600.0, distance(vHw, cameraPosition));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.28) * diffuse * (0.7 + 0.6 * h), win);
+          diffuseColor.rgb += vec3(1.0, 0.82, 0.55) * 0.85 * win * step(fract(h * 7.31), uLit * 0.8) * uNight;
+        }`,
+      )
+  }
+  return mat
+}
 export const HOUSE_WALLS = ['#a8695a', '#d8d5ce', '#b47c66', '#cfcbc2', '#9a5e50', '#e0ddd6']
 /** 17층에서 내려다보면 가장 많이 보이는 것: 녹색 방수 페인트 옥상, 청색, 회색, 적갈색 */
 export const HOUSE_ROOFS = ['#5f8f6c', '#5f8f6c', '#4f7fae', '#8e908f', '#8a5848', '#6a9a78', '#9a9c9a']
@@ -1154,7 +1324,7 @@ export function carGeometry() {
 export const CAR_COLORS = ['#e8e8e6', '#e8e8e6', '#e0e1e0', '#b9bcbe', '#a5a8aa', '#6e7174', '#2a2c2f', '#232527', '#3b4250', '#6a2d2a', '#d9d6cc']
 
 /** 12월 낙엽수 가지(회갈색) — 항공뷰 nv-a5·a10 의 언덕 숲 색 */
-export const TREE_COLORS = ['#7e6c5e', '#756456', '#8a7766', '#6c5d52', '#806f62', '#8f7c6a']
+export const TREE_COLORS = ['#857a70', '#7a7067', '#90857a', '#72695f', '#887d74', '#968b7e']
 /** 소나무(짙은 올리브) */
 export const PINE_COLORS = ['#46523a', '#4d5a40', '#3f4a35', '#55603f']
 /** 화강암 노두(밝은 회백색) */

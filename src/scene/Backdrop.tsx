@@ -8,6 +8,7 @@ import { EYE_HEIGHT, type ViewMode } from './store'
 import type { Quality } from './quality'
 import { PANO_R, Y_BOTTOM, Y_TOP, panoramaTexture } from './panorama'
 import { NIGHT, skyAt, useDaylight } from './daylight'
+import { sunlit, sunShadow } from './sunShadow'
 import { branchTexture, branchTreeGeometry, siteTexture, WALL_ROCK_COLORS } from './siteGround'
 import { NORTH_CORE, SOUTH_PIER, apartmentMaterial, apartmentTextures, digitTexture, lowMaterial, lowTexture } from './facades'
 import {
@@ -24,12 +25,14 @@ import {
   HOUSE_ROOFS,
   HOUSE_WALLS,
   houseGeometries,
+  houseMaterial,
   neighbourGeometry,
   ownBuildingGeometry,
   pineGeometry,
   rockGeometry,
   treeGeometry,
   lampTexture,
+  shadowCasterGeometry,
 } from './surroundings'
 
 /**
@@ -37,6 +40,7 @@ import {
  * 원경: 실측 지평선으로 그린 산·도시 파노라마 원통 + 하늘 구.
  * 근경: 700m 안 이웃 건물(한 지오메트리, 재질 5개 — 입면은 facades.ts) + 동 번호 + 지형 + OSM 도로·주차칸 + 나무·차(인스턴스) + 우리 동의 나머지.
  * 저화질에서는 나무를 생략하고 텍스처를 줄인다.
+ * 해 그림자와 해 방향에 따른 벽면 밝기는 sunShadow.ts 가 재질마다 덧붙인다(가로등·불빛처럼 더해 그리는 것은 빼고).
  * 방위 변환은 src/site/orientation.ts 한 곳에서 정한다.
  */
 
@@ -100,6 +104,7 @@ void main() {
 export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }) {
   const high = quality === 'high'
   const scene = useThree((s) => s.scene)
+  const gl = useThree((s) => s.gl)
 
   const { hour, season } = useDaylight()
   const sky = useMemo(() => skyAt(hour, season), [hour, season])
@@ -151,22 +156,23 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
   const near = useMemo(() => {
     const an = high ? 8 : 2
     const tex = apartmentTextures(an)
-    const basic = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o })
+    const basic = (o: THREE.MeshBasicMaterialParameters, ground = false) => sunlit(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o }), ground)
     // FACADE_GROUPS 순서: 아파트 남측 발코니면 / 북측 복도면 / 측벽 / 저층 / 지붕
     const mats = [
-      apartmentMaterial(tex.south, SOUTH_PIER, !high),
-      apartmentMaterial(tex.north, NORTH_CORE, !high),
-      apartmentMaterial(tex.end, [-1, -1], !high, 1, 3),
-      lowMaterial(lowTexture(an)),
+      sunlit(apartmentMaterial(tex.south, SOUTH_PIER, !high)),
+      sunlit(apartmentMaterial(tex.north, NORTH_CORE, !high)),
+      sunlit(apartmentMaterial(tex.end, [-1, -1], !high, 1, 3)),
+      sunlit(lowMaterial(lowTexture(an))),
       basic({}),
     ]
     const digitMat = basic({ map: digitTexture(an), alphaTest: 0.5 })
     const ground = groundGeometry(high)
-    const groundMat = basic({ map: groundTexture(an), side: THREE.DoubleSide })
+    const groundMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, map: groundTexture(an), side: THREE.DoubleSide })
     const forest = forestTexture(an)
     addForest(groundMat, forest)
-    const treeMat = canopyMaterial(forest, 1)
-    const solidMat = canopyMaterial(forest)
+    sunlit(groundMat, true)
+    const treeMat = sunlit(canopyMaterial(forest, 1.9), true)
+    const solidMat = sunlit(canopyMaterial(forest), true)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const v = new THREE.Vector3()
@@ -189,16 +195,16 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     const pines = plant(pineGeometry(), ground.pines, PINE_COLORS, solidMat)
     const rocks = plant(rockGeometry(), ground.rocks, ROCK_COLORS, solidMat)
     // 우리 동 둘레: 지면(투명 테두리로 바깥 지형과 섞임), 소품, 옹벽 자연석, 잎 진 조경수(가지 알파 평면)
-    const siteMat = new THREE.MeshBasicMaterial({ map: siteTexture(an), vertexColors: true, transparent: true, toneMapped: false })
+    const siteMat = basic({ map: siteTexture(an), transparent: true }, true)
     // 바깥 고리(이웃 동 둘레, 거친 텍스처) — 정밀 지면보다 먼저 그린다
-    const ringMat = new THREE.MeshBasicMaterial({ map: siteTexture(an, true), vertexColors: true, transparent: true, alphaTest: 0.02, toneMapped: false })
+    const ringMat = basic({ map: siteTexture(an, true), transparent: true, alphaTest: 0.02 }, true)
     const wallRocks = plant(rockGeometry(), ground.wallRocks, WALL_ROCK_COLORS, solidMat)
-    const branchMat = basic({ map: branchTexture(an), alphaTest: 0.45, side: THREE.DoubleSide })
+    const branchMat = basic({ map: branchTexture(an), alphaTest: 0.45, side: THREE.DoubleSide }, true)
     const branchTrees = plant(branchTreeGeometry(), ground.branchTrees, ['#f2ece4', '#e6ded4', '#fbf6ee', '#ddd5cb'], branchMat)
     // 저층 주택(벽 + 지붕 두 인스턴스 메시, 같은 행렬)
     const hg = houseGeometries()
     const n = ground.houses.length / 8
-    const houseWalls = new THREE.InstancedMesh(hg.wallGeo, basic({}), n)
+    const houseWalls = new THREE.InstancedMesh(hg.wallGeo, sunlit(houseMaterial()), n)
     const houseRoofs = new THREE.InstancedMesh(hg.roofGeo, basic({ vertexColors: false }), n)
     for (let i = 0; i < n; i++) {
       const [x, y, z, w, d, h, rot, r] = ground.houses.slice(i * 8, i * 8 + 8)
@@ -226,14 +232,15 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     const lit = { map: lampTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false } as const
     return {
       lampTex,
-      poleMat: basic({}),
+      poleMat: basic({}, true),
       poolMat: new THREE.MeshBasicMaterial({ ...lit, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       headMat: new THREE.PointsMaterial({ ...lit, size: 4.2, sizeAttenuation: true }),
       mats,
       groundMat,
-      roadMat: basic({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      roadMat: basic({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, true),
       treeMat,
       neighbours: neighbourGeometry(high),
+      casters: shadowCasterGeometry(ground.houses),
       digitMat,
       own: ownBuildingGeometry(),
       ground,
@@ -260,7 +267,7 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
         mat.map?.dispose()
         mat.dispose()
       }
-      for (const g of [near.neighbours.buildings, near.neighbours.digits, near.own, near.ground.terrain, near.ground.roads, near.trees.geometry, near.pines.geometry, near.rocks.geometry, near.wallRocks.geometry, near.branchTrees.geometry, near.ground.site, near.ground.siteRing]) g.dispose()
+      for (const g of [near.neighbours.buildings, near.neighbours.digits, near.own, near.ground.terrain, near.ground.roads, near.trees.geometry, near.pines.geometry, near.rocks.geometry, near.wallRocks.geometry, near.branchTrees.geometry, near.ground.site, near.ground.siteRing, near.casters]) g.dispose()
       near.ground.props?.dispose()
       if (near.ground.lamps) for (const g of Object.values(near.ground.lamps)) g.dispose()
       near.wallRocks.dispose()
@@ -277,6 +284,9 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     },
     [near],
   )
+
+  const shadow = useMemo(() => sunShadow(near.casters), [near])
+  useEffect(() => () => shadow.dispose(), [shadow])
 
   // 먼 건물·지형만 아지랑이에 잠기게 — 집은 항상 150m 안이라 영향 없다
   const fog = useMemo(() => new THREE.Fog('#d3dde3', 240, 2300), [])
@@ -308,7 +318,15 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
     for (const mat of tinted) mat.color.copy(sky.grade)
     near.poolMat.color.setScalar(0.36 * sky.night)
     near.headMat.color.setScalar(1.5 * sky.night)
-  }, [sky, pano, near, fog])
+    shadow.update(gl, sky.sunDir, sky.sunShade)
+  }, [sky, pano, near, fog, shadow, gl])
+  // 그래픽 컨텍스트가 끊겼다 돌아오면(모바일) 깊이 그림이 비어 있으니 다시 그린다
+  useEffect(() => {
+    const canvas = gl.domElement
+    const redraw = () => shadow.update(gl, sky.sunDir, sky.sunShade)
+    canvas.addEventListener('webglcontextrestored', redraw)
+    return () => canvas.removeEventListener('webglcontextrestored', redraw)
+  }, [gl, shadow, sky])
 
   const [cx, , cz] = HOUSE_CENTER.toArray()
   return (
