@@ -612,6 +612,27 @@ export function siteTexture(anisotropy: number, ring = false) {
     stroke(carriage, C.asphalt)
   }
 
+  // 단지 안 길의 과속방지턱(노랑·검정 빗금 띠, 45m마다 — 굽이·갈림목 가까이는 건너뛴다). 자리는 전형 적용(미확인)
+  for (const r of complexRoads) {
+    if (r.w >= 6) continue
+    let run = 22
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i]
+      const q = r.pts[i + 1]
+      const len = Math.hypot(q[0] - a[0], q[1] - a[1])
+      const T = [(q[0] - a[0]) / len, (q[1] - a[1]) / len]
+      for (; run < len; run += 45) {
+        if (run < 4 || run > len - 4) continue
+        const e = a[0] + T[0] * run
+        const n = a[1] + T[1] * run
+        if (inAuthored(e, n) || onRoad(e, n, 3, r)) continue
+        const P = (s2: number, d: number): [number, number] => [e + T[0] * d - T[1] * s2, n + T[1] * d + T[0] * s2]
+        poly([P(-2.7, -0.9), P(2.7, -0.9), P(2.7, 0.9), P(-2.7, 0.9)], C.yellow)
+        for (const k of [-2.35, -1.15, 0.05, 1.25]) poly([P(k, -0.9), P(k + 0.55, -0.9), P(k + 1.1, 0.9), P(k + 0.55, 0.9)], '#3a3c3e')
+      }
+      run -= len
+    }
+  }
   // 길가 직각 주차 칸(roadStalls): 아스팔트 바닥 + 흰 칸 선
   for (const [e, n, de, dn] of roadStalls()) {
     const P = (s2: number, d: number): [number, number] => [e - dn * s2 + de * d, n + de * s2 + dn * d]
