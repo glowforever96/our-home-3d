@@ -1,0 +1,1 @@
+ALTER TABLE "custom_kinds" ADD COLUMN "category" text DEFAULT 'furniture' NOT NULL;

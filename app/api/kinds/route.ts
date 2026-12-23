@@ -70,8 +70,8 @@ export async function POST(request: Request) {
     if (!result.ok) return Response.json({ error: result.error, missing: result.missing }, { status: 422 })
 
     const id = `c-${randomUUID()}`
-    await insertCustomKind({ id, name: result.name, w: result.w, d: result.d, h: result.h, model: result.parts })
-    const kind: FurnitureKind = { id, name: result.name, size: [result.w, result.d, result.h], parts: [], model: result.parts }
+    await insertCustomKind({ id, name: result.name, category: result.category, w: result.w, d: result.d, h: result.h, model: result.parts })
+    const kind: FurnitureKind = { id, name: result.name, category: result.category, size: [result.w, result.d, result.h], parts: [], model: result.parts }
     return Response.json({ kind, source: result.source })
   } catch (e) {
     if (e instanceof AnalysisError) return Response.json({ error: e.message }, { status: e.status })

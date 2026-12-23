@@ -36,9 +36,20 @@ export interface ModelPart {
   smooth?: boolean
 }
 
+/** 가구 목록에서 나눠 보는 갈래 */
+export const CATEGORIES = [
+  ['furniture', '가구'],
+  ['appliance', '가전'],
+  ['baby', '유아'],
+  ['decor', '소품'],
+] as const
+export type Category = (typeof CATEGORIES)[number][0]
+
 export interface FurnitureKind {
   id: string
   name: string
+  /** 없으면 가구로 본다 */
+  category?: Category
   /** 폭 × 깊이 × 높이 */
   size: [number, number, number]
   parts: Part[]

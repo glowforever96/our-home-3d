@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CATALOG, KIND } from '../furniture/catalog'
+import { CATALOG, CATEGORIES, KIND, type Category, type FurnitureKind } from '../furniture/catalog'
 import { furniture, useFurniture } from '../furniture/store'
 import type { ViewMode } from '../scene/store'
 import { Kbd } from './Controls'
@@ -16,19 +16,32 @@ const dims = (size: [number, number, number]) => `${size.map((v) => Math.round(v
 /** 가구 목록 창: 만들어 둔 가구를 골라 집 안에 꺼내 놓는다 */
 function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void }) {
   const { items } = useFurniture()
+  const [tab, setTab] = useState<Category | 'all'>('all')
   const placed = (id: string) => items.some((p) => p.kind === id)
+  const of = (k: FurnitureKind) => k.category ?? 'furniture'
+  // 가구가 하나도 없는 갈래는 탭을 내지 않는다
+  const tabs = CATEGORIES.filter(([id]) => CATALOG.some((k) => of(k) === id))
+  // 아직 안 놓은 가구가 위로 온다
+  const shown = CATALOG.filter((k) => tab === 'all' || of(k) === tab).sort((a, b) => Number(placed(a.id)) - Number(placed(b.id)))
   // .dock 은 transform 으로 자리를 잡아서, 그 안에 두면 화면 전체를 덮지 못한다
   return createPortal(
     <div className="af-scrim" role="dialog" aria-modal aria-label="가구 목록" onClick={onClose}>
-      <div className="af-sheet chip" onClick={(e) => e.stopPropagation()}>
+      <div className="af-sheet cat-sheet chip" onClick={(e) => e.stopPropagation()}>
         <h2>가구 목록</h2>
         {CATALOG.length === 0 ? (
           <p className="af-lead">아직 등록된 가구가 없습니다. 위쪽의 가구 추가로 만들어 주세요.</p>
         ) : (
           <>
-            <p className="af-lead">놓을 가구를 고르세요. 치수는 폭 × 깊이 × 높이입니다. 이미 놓은 가구는 다시 놓을 수 없습니다.</p>
+            <div className="cat-tabs" role="tablist" aria-label="가구 갈래">
+              {[['all', '전체'] as const, ...tabs].map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                  {label}
+                  <small>{id === 'all' ? CATALOG.length : CATALOG.filter((k) => of(k) === id).length}</small>
+                </button>
+              ))}
+            </div>
             <ul className="cat-list">
-              {CATALOG.map((k) => (
+              {shown.map((k) => (
                 <li key={k.id}>
                   <button
                     type="button"
@@ -41,7 +54,7 @@ function CatalogDialog({ mode, onClose }: { mode: ViewMode; onClose: () => void 
                   >
                     <span className="cat-name">
                       <span>{k.name}</span>
-                      <small>({dims(k.size)})</small>
+                      <small>{dims(k.size)}</small>
                     </span>
                     <span className="cat-state" data-placed={placed(k.id) || undefined}>
                       {placed(k.id) ? '배치됨' : '미배치'}

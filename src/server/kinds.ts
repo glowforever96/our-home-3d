@@ -1,14 +1,14 @@
 import { desc, gt, sql } from 'drizzle-orm'
 import { getDb } from '../db'
 import { analysisLog, customKinds, loginFailures } from '../db/schema'
-import type { FurnitureKind, ModelPart } from '../furniture/catalog'
+import type { Category, FurnitureKind, ModelPart } from '../furniture/catalog'
 
 export async function listCustomKinds(): Promise<FurnitureKind[]> {
   const rows = await getDb().select().from(customKinds).orderBy(desc(customKinds.createdAt))
-  return rows.map((r) => ({ id: r.id, name: r.name, size: [r.w, r.d, r.h], parts: [], model: r.model }))
+  return rows.map((r) => ({ id: r.id, name: r.name, category: r.category, size: [r.w, r.d, r.h], parts: [], model: r.model }))
 }
 
-export async function insertCustomKind(k: { id: string; name: string; w: number; d: number; h: number; model: ModelPart[] }) {
+export async function insertCustomKind(k: { id: string; name: string; category: Category; w: number; d: number; h: number; model: ModelPart[] }) {
   await getDb().insert(customKinds).values(k)
 }
 

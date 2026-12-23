@@ -1,5 +1,5 @@
 import { bigserial, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
-import type { ModelPart } from '../furniture/catalog'
+import type { Category, ModelPart } from '../furniture/catalog'
 
 /** 놓인 가구 하나 (src/furniture/store.ts 의 Placed 와 같은 모양). 위치는 m, rot 은 rad */
 export interface PlacedRow {
@@ -33,6 +33,8 @@ export const customKinds = pgTable('custom_kinds', {
   d: integer().notNull(),
   h: integer().notNull(),
   model: jsonb().$type<ModelPart[]>().notNull(),
+  /** 가구 목록의 탭: furniture | appliance | baby | decor */
+  category: text().$type<Category>().notNull().default('furniture'),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 })
 

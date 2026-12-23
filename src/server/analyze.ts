@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
-import type { ModelPart } from '../furniture/catalog'
+import type { Category, ModelPart } from '../furniture/catalog'
 
 const KINDS = ['sofa', 'bed', 'table', 'desk', 'chair', 'storage', 'shelf', 'appliance', 'lighting', 'rug', 'plant', 'decor', 'other'] as const
 const SHAPES = ['box', 'cylinder', 'sphere', 'capsule', 'torus', 'lathe', 'extrude', 'tube'] as const
@@ -23,6 +23,9 @@ const Analysis = z.object({
   problem: z.string().describe('위 둘 중 하나라도 false 일 때, 어떤 캡처를 더 올려야 하는지 한국어 한두 문장. 문제없으면 빈 문자열'),
   name: z.string().describe('캡처에 보이는 상품 이름(브랜드·모델명 포함, 40자 이내). 안 보이면 색·재질·종류로 지은 짧은 한국어 이름'),
   kind: z.enum(KINDS),
+  category: z
+    .enum(['furniture', 'appliance', 'baby', 'decor'])
+    .describe('baby: 아기·유아용품(유아 의자, 기저귀 교환대, 베이비룸 등) / appliance: 전기를 쓰는 가전 / decor: 식물·조명·장식 소품 / furniture: 그 밖의 가구'),
   widthMm: z.number().describe('정면에서 본 좌우 폭(mm)'),
   depthMm: z.number().describe('앞뒤 깊이(mm)'),
   heightMm: z.number().describe('전체 높이(mm)'),
@@ -85,6 +88,7 @@ export type AnalysisResult =
   | {
       ok: true
       name: string
+      category: Category
       w: number
       d: number
       h: number
@@ -194,6 +198,7 @@ export async function analyzeShots(shots: Shot[], opts: { model?: string; effort
   return {
     ok: true,
     name: a.name.slice(0, 60) || '가구',
+    category: a.category,
     w: Math.round(a.widthMm),
     d: Math.round(a.depthMm),
     h: Math.round(a.heightMm),
