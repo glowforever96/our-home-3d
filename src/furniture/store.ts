@@ -4,6 +4,7 @@ import { roomAt } from '../house/plan'
 import { live, type ViewMode } from '../scene/store'
 import { loadLayout, saveLayout } from '../server/layout'
 import { KIND, setCustomKinds, type FurnitureKind } from './catalog'
+import { outline } from './outline'
 import { nearestFree, overlap, rectToBox, sightClip, slide, type Box2 } from './collide'
 
 /** 놓인 가구 하나. 위치는 m, rot 은 rad(three.js rotation.y) */
@@ -195,7 +196,7 @@ export function setBlockers(blockers: Rect[], wallsOnly: Rect[]) {
 
 export function footprint(p: Placed): Box2 {
   const [w, d] = KIND[p.kind].size
-  return { x: p.x, z: p.z, hx: w / 2000, hz: d / 2000, rot: p.rot }
+  return { x: p.x, z: p.z, hx: w / 2000, hz: d / 2000, rot: p.rot, poly: outline(KIND[p.kind]) }
 }
 
 /** id 를 뺀 나머지 가구와 벽을 피해 놓을 수 있는지 판정하는 함수 */

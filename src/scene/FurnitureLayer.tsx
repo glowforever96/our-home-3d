@@ -7,6 +7,7 @@ import type { Rect } from '../house/build'
 import { KIND, type FurnitureKind } from '../furniture/catalog'
 import { sightClip } from '../furniture/collide'
 import { buildFurniture, disposeFurniture } from '../furniture/model'
+import { grow, outline } from '../furniture/outline'
 import { furniture, useFurniture, type Placed } from '../furniture/store'
 import { floorAt } from './Player'
 import { EYE_HEIGHT, live, type ViewMode } from './store'
@@ -56,7 +57,6 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
   const [w, d, tall] = KIND[item.kind].size
-  const hw = w / 2000 + 0.04
   const hd = d / 2000 + 0.04
   const t = 0.02
   // 멀리서(조감도)도 잡기 쉽게 손잡이는 거리에 맞춰 키운다
@@ -98,6 +98,36 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
     },
     [],
   )
+  // 테두리와 붉은 표시는 판정에 쓰는 실제 윤곽을 따라 그린다
+  const kind = KIND[item.kind]
+  const [edge, block] = useMemo(() => {
+    const poly = outline(kind)
+    const a = grow(poly, 0.03)
+    const b = grow(poly, 0.05)
+    const n = poly.length / 2
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i < n; i++) {
+      pos.push(a[i * 2], 0.01, a[i * 2 + 1], b[i * 2], 0.01, b[i * 2 + 1])
+      const j = (i + 1) % n
+      idx.push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1)
+    }
+    const ring = new THREE.BufferGeometry()
+    ring.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    ring.setIndex(idx)
+    const c = grow(poly, 0.01)
+    const shape = new THREE.Shape(Array.from({ length: n }, (_, i) => new THREE.Vector2(c[i * 2], -c[i * 2 + 1])))
+    // 밀어낸 방향(z)을 위(y)로 세운다
+    const prism = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2)
+    return [ring, prism]
+  }, [kind])
+  useEffect(
+    () => () => {
+      edge.dispose()
+      block.dispose()
+    },
+    [edge, block],
+  )
   const strip = (x: number, z: number, sx: number, sz: number) => (
     <mesh geometry={UNIT} position={[x, 0.008, z]} scale={[sx, 0.004, sz]}>
       <meshBasicMaterial color={ACCENT} toneMapped={false} />
@@ -107,14 +137,13 @@ function Gizmo({ item, handle }: { item: Placed; handle: RefObject<THREE.Mesh | 
     <group {...pose(item)}>
       {/* 벽·가구와 겹치면 가구를 붉게 — 이대로 배치하면 가까운 빈 자리로 튕겨난다 */}
       {!furniture.fits(item) && (
-        <mesh geometry={UNIT} position={[0, tall / 2000, 0]} scale={[w / 1000 + 0.02, tall / 1000 + 0.02, d / 1000 + 0.02]} renderOrder={9}>
-          <meshBasicMaterial color="#ff2d2d" toneMapped={false} transparent opacity={0.45} depthWrite={false} />
+        <mesh geometry={block} scale={[1, tall / 1000 + 0.02, 1]} renderOrder={9}>
+          <meshBasicMaterial color="#ff2d2d" toneMapped={false} transparent opacity={0.45} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       )}
-      {strip(0, -hd, hw * 2 + t, t)}
-      {strip(0, hd, hw * 2 + t, t)}
-      {strip(-hw, 0, t, hd * 2 + t)}
-      {strip(hw, 0, t, hd * 2 + t)}
+      <mesh geometry={edge}>
+        <meshBasicMaterial color={ACCENT} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
       {strip(0, hd + HANDLE_GAP / 2, t, HANDLE_GAP)}
       <mesh ref={handle} position={[0, 0.06, hd + HANDLE_GAP]} renderOrder={10}>
         <sphereGeometry args={[0.06, 20, 12]} />

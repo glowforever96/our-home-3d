@@ -7,6 +7,11 @@ export interface Box2 {
   hx: number
   hz: number
   rot: number
+  /**
+   * 실제 윤곽(볼록 다각형). 로컬 좌표 x,z 를 번갈아 담고 x→z 방향으로 돈다.
+   * 있으면 사각형 대신 이것으로 판정한다(원형 식탁의 빈 모서리가 벽에 걸리지 않게). 사각형 hx·hz 안에 들어 있어야 한다.
+   */
+  poly?: number[]
 }
 
 /** 벽에 딱 붙여 놓을 수 있도록 이만큼은 겹쳐도 닿은 것으로 본다 */
@@ -23,6 +28,11 @@ export function overlap(a: Box2, b: Box2): boolean {
   const ra = Math.hypot(a.hx, a.hz)
   const rb = Math.hypot(b.hx, b.hz)
   if (dx * dx + dz * dz >= (ra + rb) * (ra + rb)) return false
+  if (a.poly || b.poly) {
+    const p = ring(a)
+    const q = ring(b)
+    return !apart(p, q) && !apart(q, p)
+  }
   const ca = Math.cos(a.rot)
   const sa = Math.sin(a.rot)
   const cb = Math.cos(b.rot)
@@ -36,6 +46,48 @@ export function overlap(a: Box2, b: Box2): boolean {
     if (Math.abs(dx * nx + dz * nz) >= pa + pb - TOUCH) return false
   }
   return true
+}
+
+/** 윤곽의 꼭짓점을 집 좌표로 */
+function ring(b: Box2): number[] {
+  const c = Math.cos(b.rot)
+  const s = Math.sin(b.rot)
+  const src = b.poly ?? [-b.hx, -b.hz, b.hx, -b.hz, b.hx, b.hz, -b.hx, b.hz]
+  const out = new Array<number>(src.length)
+  for (let i = 0; i < src.length; i += 2) {
+    out[i] = b.x + src[i] * c + src[i + 1] * s
+    out[i + 1] = b.z - src[i] * s + src[i + 1] * c
+  }
+  return out
+}
+
+/** p 의 변 가운데 둘을 갈라놓는 축이 있는지 */
+function apart(p: number[], q: number[]): boolean {
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length
+    let nx = p[j + 1] - p[i + 1]
+    let nz = p[i] - p[j]
+    const len = Math.hypot(nx, nz)
+    if (len < 1e-9) continue
+    nx /= len
+    nz /= len
+    let a0 = Infinity
+    let a1 = -Infinity
+    let b0 = Infinity
+    let b1 = -Infinity
+    for (let k = 0; k < p.length; k += 2) {
+      const t = p[k] * nx + p[k + 1] * nz
+      if (t < a0) a0 = t
+      if (t > a1) a1 = t
+    }
+    for (let k = 0; k < q.length; k += 2) {
+      const t = q[k] * nx + q[k + 1] * nz
+      if (t < b0) b0 = t
+      if (t > b1) b1 = t
+    }
+    if (Math.min(a1, b1) - Math.max(a0, b0) <= TOUCH) return true
+  }
+  return false
 }
 
 type Ok = (b: Box2) => boolean
@@ -80,7 +132,7 @@ export function nearestFree(b: Box2, ok: Ok, maxR: number): [number, number] | n
   return null
 }
 
-/** 원(사람)을 회전 사각형 밖으로 밀어낸다 */
+/** 원(사람)을 가구 밖으로 밀어낸다 */
 export function pushOut(x: number, z: number, b: Box2, r: number): [number, number] {
   const c = Math.cos(b.rot)
   const s = Math.sin(b.rot)
@@ -89,6 +141,53 @@ export function pushOut(x: number, z: number, b: Box2, r: number): [number, numb
   let lx = dx * c - dz * s
   let lz = dx * s + dz * c
   if (Math.abs(lx) >= b.hx + r || Math.abs(lz) >= b.hz + r) return [x, z]
+  if (b.poly) {
+    const p = b.poly
+    let inside = true
+    // 가장 덜 들어간 변과, 윤곽에서 가장 가까운 점
+    let depth = -Infinity
+    let nx = 0
+    let nz = 0
+    let near = Infinity
+    let px = 0
+    let pz = 0
+    for (let i = 0; i < p.length; i += 2) {
+      const j = (i + 2) % p.length
+      const ex = p[j] - p[i]
+      const ez = p[j + 1] - p[i + 1]
+      const len = Math.hypot(ex, ez)
+      if (len < 1e-9) continue
+      const sd = ((lx - p[i]) * ez - (lz - p[i + 1]) * ex) / len
+      if (sd >= r) return [x, z]
+      if (sd > 0) inside = false
+      if (sd > depth) {
+        depth = sd
+        nx = ez / len
+        nz = -ex / len
+      }
+      const t = Math.min(Math.max(((lx - p[i]) * ex + (lz - p[i + 1]) * ez) / (len * len), 0), 1)
+      const qx = p[i] + ex * t
+      const qz = p[i + 1] + ez * t
+      const d2 = (lx - qx) * (lx - qx) + (lz - qz) * (lz - qz)
+      if (d2 < near) {
+        near = d2
+        px = qx
+        pz = qz
+      }
+    }
+    if (inside) {
+      lx += nx * (r - depth)
+      lz += nz * (r - depth)
+    } else {
+      if (near >= r * r) return [x, z]
+      const d = Math.sqrt(near)
+      if (d < 1e-6) return [x, z]
+      const k = r / d
+      lx = px + (lx - px) * k
+      lz = pz + (lz - pz) * k
+    }
+    return [b.x + lx * c + lz * s, b.z - lx * s + lz * c]
+  }
   const cx = Math.min(Math.max(lx, -b.hx), b.hx)
   const cz = Math.min(Math.max(lz, -b.hz), b.hz)
   const ex = lx - cx
