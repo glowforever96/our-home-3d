@@ -333,29 +333,31 @@ export function Backdrop({ mode, quality }: { mode: ViewMode; quality: Quality }
   const [cx, , cz] = HOUSE_CENTER.toArray()
   return (
     <>
+      {/* 바깥의 투명 층은 모두 음수 renderOrder — 실내 유리(0 이상)보다 항상 먼저 그린다.
+          같은 순번이면 three 가 경계구 중심 거리로 정렬해서, 시선 방향에 따라 유리와 지면의 순서가 뒤바뀌며 지면이 깜빡였다 */}
       <group position={[cx, EYE_HEIGHT, cz]}>
-        <mesh material={pano.sky} renderOrder={-3}>
+        <mesh material={pano.sky} renderOrder={-13}>
           <sphereGeometry args={[SKY_R, 32, 16]} />
         </mesh>
         {/* 투명 재질이라 불투명 물체 뒤에 그려지고, 깊이 검사로 가까운 것에 가려진다 */}
-        <mesh material={pano.pano} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]}>
+        <mesh material={pano.pano} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]} renderOrder={-10}>
           <cylinderGeometry args={[PANO_R, PANO_R, Y_TOP - Y_BOTTOM, 180, 1, true]} />
         </mesh>
         {/* 밤 불빛은 파노라마 바로 안쪽에 더해 그린다 */}
-        <mesh material={pano.glow} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]} renderOrder={1} visible={sky.night > 0.001}>
+        <mesh material={pano.glow} position={[0, (Y_TOP + Y_BOTTOM) / 2, 0]} renderOrder={-9} visible={sky.night > 0.001}>
           <cylinderGeometry args={[PANO_R - 2, PANO_R - 2, Y_TOP - Y_BOTTOM, 180, 1, true]} />
         </mesh>
       </group>
       <mesh geometry={near.ground.terrain} material={near.groundMat} />
       <mesh geometry={near.ground.roads} material={near.roadMat} />
-      <mesh geometry={near.ground.siteRing} material={near.ringMat} renderOrder={1} />
-      <mesh geometry={near.ground.site} material={near.siteMat} renderOrder={2} />
+      <mesh geometry={near.ground.siteRing} material={near.ringMat} renderOrder={-8} />
+      <mesh geometry={near.ground.site} material={near.siteMat} renderOrder={-7} />
       {near.ground.props && <mesh geometry={near.ground.props} material={near.propsMat} />}
       {near.ground.lamps && (
         <>
           <mesh geometry={near.ground.lamps.poles} material={near.poleMat} />
-          <mesh geometry={near.ground.lamps.pools} material={near.poolMat} renderOrder={3} visible={sky.night > 0.001} />
-          <points geometry={near.ground.lamps.heads} material={near.headMat} renderOrder={4} visible={sky.night > 0.001} />
+          <mesh geometry={near.ground.lamps.pools} material={near.poolMat} renderOrder={-6} visible={sky.night > 0.001} />
+          <points geometry={near.ground.lamps.heads} material={near.headMat} renderOrder={-5} visible={sky.night > 0.001} />
         </>
       )}
       {near.wallRocks.count > 0 && <primitive object={near.wallRocks} />}
