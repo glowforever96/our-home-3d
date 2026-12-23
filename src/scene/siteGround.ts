@@ -83,10 +83,36 @@ export function inSite(x: number, z: number, margin = 0) {
   return ringDist(e, n) > -margin
 }
 
-/** 바깥 지형을 단지 지면 아래로 내리는 양(m) — 지면 메시가 덮는다 */
+/**
+ * 바깥 지형을 단지 지면 아래로 내리는 양(m) — 지면 메시가 덮는다.
+ * 지형 삼각형은 성겨서(100m 밖에서 13m 안팎) 비탈·옹벽을 못 따라가므로, 고리 경계에서부터 내리면
+ * 가장자리에서 지면 위로 뚫고 올라와 시점에 따라 깜빡였다. 지면이 거의 불투명해지는 경계 6m 밖에서부터 내린다
+ */
 export function siteLower(x: number, z: number) {
   const [e, n] = modelToLocal(x, z)
-  return 10 * smooth(ringDist(e, n), 0, 10)
+  return 10 * smooth(ringDist(e, n), -6, 4)
+}
+
+/**
+ * 지형 꼭짓점 둘레(반지름 R = 지형 칸 크기)에서 단지 지면이 가장 낮은 높이(모델 y). 지면이 덮지 않는 곳이면 Infinity.
+ * 설계 지면은 언덕을 10m 넘게 깎은 곳(128동 남쪽 길 ~ 학교 밑동)이 있어 원래 지형을 일정량 내리는 것만으로는 그 위로 솟는다.
+ * 지형 삼각형이 성겨도 지면 아래에 있도록 둘레 표본의 최솟값을 쓴다
+ */
+export function siteFloorY(heightAt: (x: number, z: number) => number, x: number, z: number, R: number) {
+  const [e0, n0] = modelToLocal(x, z)
+  if (ringDist(e0, n0) < -RSKIRT - R) return Infinity
+  let low = Infinity
+  for (let i = 0; i < 17; i++) {
+    const rad = i === 0 ? 0 : i <= 8 ? R * 0.5 : R
+    const a = (i * Math.PI) / 4 + (i > 8 ? Math.PI / 8 : 0)
+    const e = e0 + rad * Math.cos(a)
+    const n = n0 + rad * Math.sin(a)
+    // 고리가 거의 투명한 바깥 테두리는 뺀다 — 고리 밖 언덕까지 깎이지 않게
+    if (ringDist(e, n) < -9) continue
+    const [sx, sz] = localToModel(e, n)
+    low = Math.min(low, elevationToY(designAbs(e, n, heightAt(sx, sz) - elevationToY(0))))
+  }
+  return low
 }
 
 // 북쪽 길(우리 동과 나란): 가운데 v = 23.4, 보도 3.3m + 차도 8.6m + 보도 3.3m. 우리 동 쪽 v 10.5~15.8 은 자연석 옹벽 비탈

@@ -16,7 +16,7 @@ import {
 import { HOUSE_CENTER, SUN_DIR } from './sun'
 import { NIGHT } from './daylight'
 import { buildingFix, horizonBias } from './siteFixes'
-import { inSchoolYard, inSite, makeYAt, siteAltSamples, siteCars, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
+import { inSchoolYard, inSite, makeYAt, siteAltSamples, siteCars, siteFloorY, siteGeometry, siteLower, siteProps, siteRocks, siteTrees } from './siteGround'
 import { CORE_DEPTH_M, NORTH_CORE, PIER_DEPTH_M, SOUTH_PIER, UNIT_M } from './facades'
 
 /**
@@ -713,8 +713,9 @@ export function groundGeometry(withTrees: boolean) {
       const a = (s / segs) * Math.PI * 2
       const x = cx + rad * Math.cos(a)
       const z = cz + rad * Math.sin(a)
-      // 정밀 범위(우리 동 둘레) 안은 지면 메시가 덮으므로 아래로 내린다
-      pos.push(x, heightAt(x, z) - 0.6 - siteLower(x, z), z)
+      // 단지 지면 메시가 덮는 곳은 그 아래로 내린다: 설계 지면이 언덕을 깎은 곳은 깎인 높이에서부터
+      const cell = Math.max(TERRAIN_RADIUS * ((r + 1) / rings) ** 1.5 - rad, (rad * Math.PI * 2) / segs)
+      pos.push(x, Math.min(heightAt(x, z), siteFloorY(heightAt, x, z, cell)) - 0.6 - siteLower(x, z), z)
       uv.push(x / 30, z / 30)
       const n = noise2(x / 40, z / 40)
       // 아파트 단지 마당(건물 40m 안)은 비탈이어도 포장·조경 — 숲 텍스처를 줄인다
